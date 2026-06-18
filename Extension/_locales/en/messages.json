@@ -858,6 +858,21 @@
     "options_userfilter_subtitle_key": {
         "message": "Allows you to add your own filtering rules"
     },
+    "options_user_rules_description_key": {
+        "message": "Your rules for blocking and unblocking ads or entire websites"
+    },
+    "options_user_rules_empty_placeholder": {
+        "message": "You have no custom rules yet"
+    },
+    "options_user_rules_search_placeholder": {
+        "message": "Search"
+    },
+    "options_user_rules_create_rule": {
+        "message": "Create rule"
+    },
+    "options_user_rules_switch_to_editor": {
+        "message": "Switch to editor view"
+    },
     "options_userfilter_line_break": {
         "message": "Line break"
     },

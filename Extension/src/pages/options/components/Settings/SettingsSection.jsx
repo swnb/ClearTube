@@ -26,16 +26,19 @@ const SettingsSection = (props) => {
     const {
         title,
         titleId,
+        titleIcon,
         description,
         renderBackButton,
         id,
         inlineControl,
+        actions,
         children,
         disabled,
         mode,
+        className,
     } = props;
 
-    const settingGroupClassName = classNames('settings__group', {
+    const settingGroupClassName = classNames('settings__group', className, {
         'settings__group--disabled': disabled,
     });
 
@@ -68,6 +71,7 @@ const SettingsSection = (props) => {
                         // of the controls title (aria-labelledby).
                         aria-hidden={!!titleId}
                     >
+                        {titleIcon}
                         {title}
                     </TitleTag>
                 )}
@@ -99,20 +103,29 @@ const SettingsSection = (props) => {
         );
     };
 
+    const header = renderBackButton ? (
+        <div className={titleContainerClass}>
+            {renderContent()}
+        </div>
+    ) : (
+        <label
+            className={titleContainerClass}
+            htmlFor={id}
+        >
+            {renderContent()}
+        </label>
+    );
+
     return (
         <div key={title} className={settingGroupClassName} inert={disabled ? '' : undefined}>
-            {renderBackButton ? (
-                <div className={titleContainerClass}>
-                    {renderContent()}
+            {actions ? (
+                <div className="settings__group__header">
+                    {header}
+                    <div className="settings__group__actions">
+                        {actions}
+                    </div>
                 </div>
-            ) : (
-                <label
-                    className={titleContainerClass}
-                    htmlFor={id}
-                >
-                    {renderContent()}
-                </label>
-            )}
+            ) : header}
             <div>
                 {children}
             </div>

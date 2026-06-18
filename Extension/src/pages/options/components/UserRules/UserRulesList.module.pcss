@@ -1,0 +1,97 @@
+.container {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    padding: 0 16px;
+}
+
+.toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 0 16px;
+}
+
+.search {
+    flex: 1;
+    height: 48px;
+    padding: 0 16px;
+    margin-top: 16px;
+    border: 1px solid var(--stroke-inputs-inactive-input-stroke-default, #A4A4A4);
+    border-radius: 8px;
+    background: var(--fills-backgrounds-page-background-additional-default);
+    color: var(--text-main-text-main-default);
+    font-size: 14px;
+    line-height: 20px;
+}
+
+.search::placeholder {
+    color: var(--text-placeholder-placeholder-disabled);
+}
+
+.search:focus-visible {
+    border-color: var(--stroke-inputs-active-input-stroke-default);
+    outline: none;
+}
+
+.createRule {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--stroke-icons-product-icon-default);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    cursor: pointer;
+    transition: var(--t3) background-color;
+}
+
+.createRule:hover {
+    @media (hover: hover) {
+        background-color: var(--fills-backgrounds-page-background-hovered);
+    }
+}
+
+.createRuleIcon {
+    width: 24px;
+    height: 24px;
+}
+
+.scrollArea {
+    flex: 1;
+    overflow-y: auto;
+    position: relative;
+}
+
+.virtualList {
+    width: 100%;
+    position: relative;
+}
+
+.virtualRow {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+}
+
+.placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 48px 16px;
+    color: var(--text-secondary);
+    font-size: 14px;
+    line-height: 20px;
+}
+
+.disabled {
+    opacity: 0.5;
+    pointer-events: none;
+}

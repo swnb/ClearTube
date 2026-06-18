@@ -1,0 +1,78 @@
+.row {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 8px 16px;
+}
+
+.comment {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    /* align comment icon under the rule icon column (checkbox width + gap) */
+    padding-left: 32px;
+    color: var(--text-user-rules-gray-default);
+}
+
+.commentText {
+    display: flex;
+    flex-direction: column;
+    font-size: 14px;
+    line-height: 20px;
+}
+
+.commentLine {
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.rule {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.ruleText {
+    font-size: 14px;
+    line-height: 20px;
+    word-break: break-all;
+}
+
+.icon {
+    width: 24px;
+    height: 24px;
+}
+
+.checkbox {
+    appearance: none;
+    -webkit-appearance: none;
+    position: relative;
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    border: 1.5px solid var(--stroke-icons-product-icon-default);
+    border-radius: 0;
+    cursor: pointer;
+}
+
+.checkbox:checked {
+    background-color: var(--stroke-icons-product-icon-default);
+    border-color: var(--stroke-icons-product-icon-default);
+}
+
+.checkbox:checked::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 5px;
+    height: 10px;
+    border: solid var(--gray-0);
+    border-width: 0 2px 2px 0;
+    transform: translate(-55%, -60%) rotate(45deg);
+}
+
+.checkbox:focus-visible {
+    outline: 2px solid var(--outline);
+}
