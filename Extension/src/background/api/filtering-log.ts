@@ -534,29 +534,13 @@ export class FilteringLogApi {
             return;
         }
 
-        /**
-         * Search for matching request event inside of filtering events.
-         * If found matching event we assign declarative rule to that event,
-         * otherwise assign it to original event.
-         */
-        const { sourceRules } = declarativeRuleInfo;
-
-        const matchedFilteringEvent = filteringEvents.find((event) => {
-            if (!event.requestRule) {
-                return false;
-            }
-
-            const { originalRuleText, appliedRuleText, filterId } = event.requestRule;
-            const ruleText = originalRuleText || appliedRuleText;
-
-            return ruleText && sourceRules.some((rule) => (
-                rule.sourceRule === ruleText
-                && rule.filterId === filterId
-            ));
-        });
-
-        if (matchedFilteringEvent) {
-            matchedFilteringEvent.declarativeRuleInfo = declarativeRuleInfo;
+        // Merge source rules when multiple DNR rules match the same request.
+        // `sourceRules` accumulate so the log shows every original rule that
+        // contributed to a match, while `declarativeRuleJson` intentionally
+        // keeps the first matched DNR rule (the log renders a single
+        // declarative rule per event).
+        if (event.declarativeRuleInfo) {
+            event.declarativeRuleInfo.sourceRules.push(...declarativeRuleInfo.sourceRules);
         } else {
             event.declarativeRuleInfo = declarativeRuleInfo;
         }

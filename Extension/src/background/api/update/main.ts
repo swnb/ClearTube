@@ -26,8 +26,7 @@ import { trimEnd } from 'lodash-es';
 import browser from 'webextension-polyfill';
 
 import { FilterList } from '@adguard/tsurlfilter';
-import { extractRuleSetId } from '@adguard/tsurlfilter/es/declarative-converter-utils';
-import { METADATA_RULESET_ID } from '@adguard/tsurlfilter/es/declarative-converter';
+import { extractRuleSetId, METADATA_RULESET_ID } from '@adguard/dnr-converter';
 
 import { logger } from '../../../common/logger';
 import { getZodErrorMessage } from '../../../common/error';

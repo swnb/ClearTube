@@ -30,8 +30,11 @@ import {
 } from 'vitest';
 import escapeStringRegexp from 'escape-string-regexp';
 
-import { METADATA_RULESET_ID, MetadataRuleSet } from '@adguard/tsurlfilter/es/declarative-converter';
-import { getRuleSetPath } from '@adguard/tsurlfilter/es/declarative-converter-utils';
+import {
+    METADATA_RULESET_ID,
+    MetadataRuleset,
+    getRuleSetPath,
+} from '@adguard/dnr-converter';
 
 import { APP_VERSION_KEY } from '../../../../../Extension/src/common/constants';
 import { mockLocalStorage } from '../../../../helpers';
@@ -124,7 +127,7 @@ const localI18nMetadata: I18nMetadata = i18nMetadataValidator.parse({
     tags: {},
 });
 
-const metadataRuleSet = new MetadataRuleSet();
+const metadataRuleSet = new MetadataRuleset();
 metadataRuleSet.setAdditionalProperty('metadata', initMetadata);
 const serializedMetadataRuleSet = metadataRuleSet.serialize();
 const metadataRuleSetPath = getRuleSetPath(METADATA_RULESET_ID, 'filters/declarative');

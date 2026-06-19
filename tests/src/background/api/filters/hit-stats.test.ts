@@ -32,7 +32,7 @@ import {
 } from 'vitest';
 
 import { FilterList } from '@adguard/tswebextension';
-import { getRuleSetId, getRuleSetPath } from '@adguard/tsurlfilter/es/declarative-converter-utils';
+import { getRuleSetId, getRuleSetPath } from '@adguard/dnr-converter';
 
 import { network } from '../../../../../Extension/src/background/api/network';
 import { HitStatsApi } from '../../../../../Extension/src/background/api/filters/hit-stats';

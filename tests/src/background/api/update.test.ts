@@ -31,7 +31,7 @@ import {
     type MockInstance,
 } from 'vitest';
 
-import { getRuleSetId, getRuleSetPath } from '@adguard/tsurlfilter/es/declarative-converter-utils';
+import { getRuleSetId, getRuleSetPath } from '@adguard/dnr-converter';
 
 import { HybridStorage } from '../../../../Extension/src/background/storages/hybrid-storage';
 import { UpdateApi } from '../../../../Extension/src/background/api';

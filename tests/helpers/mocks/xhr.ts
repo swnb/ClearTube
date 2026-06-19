@@ -21,8 +21,11 @@
 import sinon from 'sinon';
 import escapeStringRegexp from 'escape-string-regexp';
 
-import { METADATA_RULESET_ID, MetadataRuleSet } from '@adguard/tsurlfilter/es/declarative-converter';
-import { getRuleSetPath } from '@adguard/tsurlfilter/es/declarative-converter-utils';
+import {
+    METADATA_RULESET_ID,
+    MetadataRuleset,
+    getRuleSetPath,
+} from '@adguard/dnr-converter';
 
 import { RootOption, FiltersOption } from '../../../Extension/src/background/schema';
 import { REMOTE_METADATA_FILE_NAME, REMOTE_I18N_METADATA_FILE_NAME } from '../../../constants';
@@ -40,7 +43,7 @@ const SETTINGS_V_1_0 = getSettingsV1();
 const metadata = getMetadataFixture();
 const i18nMetadata = getI18nMetadataFixture();
 const filterText = getFilterTextFixture();
-const metadataRuleSet = new MetadataRuleSet();
+const metadataRuleSet = new MetadataRuleset();
 metadataRuleSet.setAdditionalProperty('metadata', metadata);
 const serializedMetadataRuleSet = metadataRuleSet.serialize();
 const metadataRuleSetPath = getRuleSetPath(METADATA_RULESET_ID, 'filters/declarative');

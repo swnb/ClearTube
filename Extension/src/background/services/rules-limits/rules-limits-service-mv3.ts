@@ -161,7 +161,7 @@ export class RulesLimitsService {
 
             acc[filterId] = {
                 filterId,
-                rulesCount: ruleset.getRulesCount(),
+                rulesCount: ruleset.getSafeRulesCount() + ruleset.getUnsafeRulesCount(),
                 regexpRulesCount: ruleset.getRegexpRulesCount(),
             };
 
@@ -301,7 +301,10 @@ export class RulesLimitsService {
      */
     private static getDynamicRulesEnabledCount(result: ConfigurationResult): number {
         const rulesLimitExceedErr = RulesLimitsService.getRulesLimitExceedErr(result);
-        const declarativeRulesCount = result.dynamicRules?.ruleSet.getRulesCount() || 0;
+        const ruleSet = result.dynamicRules?.ruleSet;
+        const declarativeRulesCount = ruleSet
+            ? ruleSet.getSafeRulesCount() + ruleSet.getUnsafeRulesCount()
+            : 0;
         return rulesLimitExceedErr?.numberOfMaximumRules || declarativeRulesCount;
     }
 

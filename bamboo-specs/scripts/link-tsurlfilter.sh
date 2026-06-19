@@ -54,6 +54,12 @@ link_packages() {
     echo "Linking tswebextension package to main project..."
     pnpm link ${TSURLFILTER_DIR}/packages/tswebextension
 
+    # FIXME: Remove dnr-converter linking after publishing
+    # @adguard/dnr-converter to npm and before merging to master.
+    # Once published, this will be handled by the standard link pattern.
+    echo "Linking dnr-converter package to main project..."
+    pnpm link ${TSURLFILTER_DIR}/packages/dnr-converter
+
     # Optionally link additional packages based on command line flags
     if [ "$LINK_AGTREE" = true ]; then
         echo "Linking agtree package to main project..."

@@ -20,8 +20,11 @@
 import browser from 'webextension-polyfill';
 
 import { FiltersDownloader, type DownloadResult } from '@adguard/filters-downloader/browser';
-import { getRuleSetPath } from '@adguard/tsurlfilter/es/declarative-converter-utils';
-import { METADATA_RULESET_ID, MetadataRuleSet } from '@adguard/tsurlfilter/es/declarative-converter';
+import {
+    getRuleSetPath,
+    METADATA_RULESET_ID,
+    MetadataRuleset,
+} from '@adguard/dnr-converter';
 import { TsWebExtension } from '@adguard/tswebextension/mv3';
 
 import { CustomFilterUtils } from '../../../../common/custom-filter-utils';
@@ -150,7 +153,7 @@ export class Network extends NetworkCommon {
         }
 
         try {
-            const metadataRuleSet = MetadataRuleSet.deserialize(response.responseText);
+            const metadataRuleSet = MetadataRuleset.deserialize(response.responseText);
             // Filters metadata is stored as an additional property in the metadata ruleset.
             const filtersMetadata = metadataRuleSet.getAdditionalProperty('metadata') || {};
             const metadata = {

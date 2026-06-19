@@ -19,8 +19,11 @@
  */
 import { readFile } from 'fs/promises';
 
-import { METADATA_RULESET_ID, MetadataRuleSet } from '@adguard/tsurlfilter/es/declarative-converter';
-import { getRuleSetPath } from '@adguard/tsurlfilter/es/declarative-converter-utils';
+import {
+    METADATA_RULESET_ID,
+    MetadataRuleset,
+    getRuleSetPath,
+} from '@adguard/dnr-converter';
 
 /**
  * Reads a metadata rule set from a folder.
@@ -29,21 +32,21 @@ import { getRuleSetPath } from '@adguard/tsurlfilter/es/declarative-converter-ut
  *
  * @returns A Promise that resolves to the metadata rule set.
  */
-export const readMetadataRuleSet = async (folder: string): Promise<MetadataRuleSet> => {
+export const readMetadataRuleSet = async (folder: string): Promise<MetadataRuleset> => {
     const metadataRuleSetPath = getRuleSetPath(METADATA_RULESET_ID, folder);
     const content = await readFile(metadataRuleSetPath, 'utf-8');
-    return MetadataRuleSet.deserialize(content);
+    return MetadataRuleset.deserialize(content);
 };
 
 /**
- * Extracts the original raw filter list from a rule set.
+ * Extracts the original filter content from a rule set.
  *
  * @param ruleSetId The path to the rule set.
  * @param folder The folder containing the rule set.
  *
- * @returns A Promise that resolves to the original raw filter list.
+ * @returns A Promise that resolves to the original filter content.
  */
-export const extractPreprocessedRawFilterList = async (
+export const extractPreprocessedFilterContent = async (
     ruleSetId: string,
     folder: string,
 ): Promise<string> => {
@@ -51,5 +54,5 @@ export const extractPreprocessedRawFilterList = async (
     const rawRuleSetContent = await readFile(ruleSetPath, 'utf-8');
     const ruleSetContent = JSON.parse(rawRuleSetContent);
 
-    return ruleSetContent[0].metadata.rawFilterList;
+    return ruleSetContent[0].metadata.filterContent;
 };

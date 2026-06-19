@@ -29,9 +29,9 @@ import {
     vi,
 } from 'vitest';
 
-import { getRuleSetId, getRuleSetPath } from '@adguard/tsurlfilter/es/declarative-converter-utils';
+import { getRuleSetId, getRuleSetPath } from '@adguard/dnr-converter';
 import { FiltersStorage as TsWebExtensionFiltersStorage } from '@adguard/tswebextension/filters-storage';
-import { FilterList } from '@adguard/tsurlfilter';
+import { FilterList } from '@adguard/tswebextension';
 
 import { mockLocalStorage } from '../../../helpers';
 import { FiltersStoragesAdapter } from '../../../../Extension/src/background/storages/filters-adapter';

@@ -21,9 +21,8 @@
 import browser from 'webextension-polyfill';
 
 import { FiltersStorage as TsWebExtensionFiltersStorage } from '@adguard/tswebextension/filters-storage';
-import { extractRuleSetId } from '@adguard/tsurlfilter/es/declarative-converter-utils';
-import { METADATA_RULESET_ID } from '@adguard/tsurlfilter/es/declarative-converter';
-import { type ConversionData, type FilterList } from '@adguard/tsurlfilter';
+import { extractRuleSetId, METADATA_RULESET_ID } from '@adguard/dnr-converter';
+import { type ConversionData, type FilterList } from '@adguard/tswebextension';
 
 import { logger } from '../../../common/logger';
 
