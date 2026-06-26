@@ -34,7 +34,6 @@ import {
 } from 'vitest';
 
 import { RuleRow } from '../../../../../../Extension/src/pages/options/components/UserRules/RuleRow';
-import { groupRuleLines } from '../../../../../../Extension/src/pages/options/components/UserRules/rule-parser';
 
 vi.mock(
     '../../../../../../Extension/src/pages/options/components/UserRules/RuleRow.module.pcss',
@@ -42,12 +41,12 @@ vi.mock(
         default: {
             row: 'row',
             comment: 'comment',
-            commentText: 'commentText',
             commentLine: 'commentLine',
             rule: 'rule',
             ruleText: 'ruleText',
             icon: 'icon',
             checkbox: 'checkbox',
+            highlight: 'highlight',
         },
     }),
 );
@@ -56,7 +55,26 @@ vi.mock('../../../../../../Extension/src/pages/common/components/ui/Icon', () =>
     Icon: ({ id }: { id: string }) => React.createElement('svg', { 'data-testid': `icon-${id}` }),
 }));
 
-const firstGroup = (text: string) => groupRuleLines(text)[0]!;
+const makeLine = (
+    text: string,
+    { lineIndex = 0, isComment = false }: { lineIndex?: number; isComment?: boolean } = {},
+) => ({
+    text,
+    trimmedText: text,
+    lowerTrimmedText: text.toLowerCase(),
+    isComment,
+    isBlank: false,
+    lineIndex,
+});
+
+const makeGroup = (
+    texts: string[],
+    { isComment = false, lineIndex = 0 }: { isComment?: boolean; lineIndex?: number } = {},
+) => ({
+    lines: texts.map((t, i) => makeLine(t, { lineIndex: lineIndex + i, isComment })),
+    isComment,
+    lineIndex,
+});
 
 describe('RuleRow', () => {
     afterEach(() => {
@@ -64,37 +82,67 @@ describe('RuleRow', () => {
     });
 
     it('renders a blocking rule with checkbox and blocking icon', () => {
-        render(<RuleRow group={firstGroup('||example.org^')} />);
+        render(<RuleRow group={makeGroup(['||example.org^'])} />);
         expect(screen.getByText('||example.org^')).toBeTruthy();
         expect(screen.getByTestId('icon-#blocking-rule')).toBeTruthy();
         expect(screen.getByRole('checkbox')).toBeTruthy();
     });
 
     it('renders an exclusion icon for @@ rules', () => {
-        render(<RuleRow group={firstGroup('@@||example.org^')} />);
+        render(<RuleRow group={makeGroup(['@@||example.org^'])} />);
         expect(screen.getByTestId('icon-#exclusion-rule')).toBeTruthy();
     });
 
     it('renders a custom icon for rules with content after ^', () => {
-        render(<RuleRow group={firstGroup('||example.org^$dnsrewrite=example1.org')} />);
+        render(<RuleRow group={makeGroup(['||example.org^$dnsrewrite=example1.org'])} />);
         expect(screen.getByTestId('icon-#custom-rule')).toBeTruthy();
     });
 
-    it('renders a standalone comment with comment icon and no checkbox', () => {
-        render(<RuleRow group={firstGroup('! just a comment')} />);
+    it('renders a comment with comment icon and no checkbox', () => {
+        render(<RuleRow group={makeGroup(['! just a comment'], { isComment: true })} />);
         expect(screen.getByText('! just a comment')).toBeTruthy();
         expect(screen.getByTestId('icon-#comment')).toBeTruthy();
         expect(screen.queryByRole('checkbox')).toBeNull();
     });
 
-    it('merges multiple comment lines into one block above the rule', () => {
-        render(<RuleRow group={firstGroup('! line one\n! line two\n||example.org^')} />);
-        expect(screen.getByText('! line one')).toBeTruthy();
-        expect(screen.getByText('! line two')).toBeTruthy();
-        expect(screen.getByText('||example.org^')).toBeTruthy();
-        // comment block icon + rule icon both present
+    it('renders all lines in a multi-line comment block', () => {
+        render(<RuleRow group={makeGroup(['! header', '! description'], { isComment: true })} />);
+        expect(screen.getByText('! header')).toBeTruthy();
+        expect(screen.getByText('! description')).toBeTruthy();
         expect(screen.getByTestId('icon-#comment')).toBeTruthy();
-        expect(screen.getByTestId('icon-#blocking-rule')).toBeTruthy();
-        expect(screen.getByRole('checkbox')).toBeTruthy();
+    });
+
+    it('highlights matching text in rule', () => {
+        render(<RuleRow group={makeGroup(['||example.com^'])} searchTerm="example" />);
+        const highlighted = screen.getByText('example');
+        expect(highlighted).toBeTruthy();
+        expect(highlighted.className).toContain('highlight');
+    });
+
+    it('highlights matching text in comments', () => {
+        render(<RuleRow group={makeGroup(['! Block ads'], { isComment: true })} searchTerm="ads" />);
+        const highlighted = screen.getByText('ads');
+        expect(highlighted).toBeTruthy();
+        expect(highlighted.className).toContain('highlight');
+    });
+
+    it('highlights match in any line of a multi-line comment', () => {
+        render(
+            <RuleRow
+                group={makeGroup(['! header', '! match here', '! footer'], { isComment: true })}
+                searchTerm="match"
+            />,
+        );
+        const highlighted = screen.getByText('match');
+        expect(highlighted).toBeTruthy();
+        expect(highlighted.className).toContain('highlight');
+        // All lines still rendered
+        expect(screen.getByText('! header')).toBeTruthy();
+        expect(screen.getByText('! footer')).toBeTruthy();
+    });
+
+    it('renders without highlighting when searchTerm is empty', () => {
+        render(<RuleRow group={makeGroup(['||example.com^'])} searchTerm="" />);
+        expect(screen.getByText('||example.com^')).toBeTruthy();
     });
 });

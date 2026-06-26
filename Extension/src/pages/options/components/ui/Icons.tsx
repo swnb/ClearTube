@@ -92,45 +92,35 @@ export const Icons = () => {
                 </g>
             </symbol>
 
-            <symbol id="blocking-rule" viewBox="0 0 24 24">
-                <path fillRule="evenodd" clipRule="evenodd" d="M3 8C3 7.44772 3.44772 7 4 7H20C20.5523 7 21 7.44772 21 8V16C21 16.5523 20.5523 17 20 17H4C3.44772 17 3 16.5523 3 16V8Z" fill="none" stroke="#F67247" strokeWidth="1.5" strokeLinecap="round" />
-                <path d="M4 21L20 3" fill="none" stroke="#F67247" strokeWidth="1.5" strokeLinecap="round" />
+            <symbol id="blocking-rule" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path fill="none" stroke="#f67247" d="M3 8a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM4 21 20 3" />
             </symbol>
 
-            <symbol id="exclusion-rule" viewBox="0 0 24 24">
-                <path d="M7.18079 11.3697L4.89168 13.6588C4.89168 13.6588 3.36115 15.1747 5.1962 17.0097C7.03126 18.8448 6.51922 18.3327 6.51922 18.3327C6.51922 18.3327 8.33041 20.1195 9.8414 18.6085C11.3524 17.0975 13.0895 15.3605 13.0895 15.3605C13.0895 15.3605 14.6798 13.7654 12.5524 11.638C12.5351 11.6207 12.2073 11.2929 12.2073 11.2929" fill="none" stroke="#67B279" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M15.8192 12.6303L18.1083 10.3412C18.1083 10.3412 19.6389 8.82533 17.8038 6.99028C15.9687 5.15522 16.4808 5.66726 16.4808 5.66726C16.4808 5.66726 14.6696 3.88048 13.1586 5.39146C11.6476 6.90245 9.91055 8.63951 9.91055 8.63951C9.91055 8.63951 8.32019 10.2346 10.4476 12.362C10.4649 12.3793 10.7927 12.7071 10.7927 12.7071" fill="none" stroke="#67B279" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            <symbol id="exclusion-rule" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path fill="none" stroke="#67b279" d="m7.18 11.37-2.288 2.289s-1.53 1.516.304 3.35l1.323 1.324s1.811 1.787 3.322.276l3.249-3.249s1.59-1.595-.538-3.722l-.345-.345" />
+                <path fill="none" stroke="#67b279" d="m15.82 12.63 2.288-2.289s1.53-1.516-.304-3.35L16.48 5.666s-1.811-1.787-3.322-.276L9.91 8.64s-1.59 1.595.537 3.722l.345.345" />
             </symbol>
 
-            <symbol id="custom-rule" viewBox="0 0 24 24">
-                <path fillRule="evenodd" clipRule="evenodd" d="M12 21C11.8929 21 11.7857 20.9571 11.7 20.8714L3.12857 12.3C2.95714 12.1286 2.95714 11.8714 3.12857 11.7L11.7 3.12857C11.8714 2.95714 12.1286 2.95714 12.3 3.12857L15.2571 6.08571C15.3643 6.19286 15.4071 6.38571 15.3643 6.53571C15.3 6.68571 15.1714 6.79286 15 6.81429C14.8286 6.83571 14.6571 6.87857 14.4857 6.94286C14.2286 7.05 13.9929 7.2 13.8 7.39286C13.4143 7.77857 13.2214 8.27143 13.2214 8.80714C13.2214 9.34286 13.4357 9.83571 13.8 10.2214C14.5714 10.9929 15.8357 10.9929 16.6286 10.2214C16.8214 10.0286 16.9714 9.79286 17.0786 9.53571C17.1429 9.36429 17.1857 9.19286 17.2071 9.02143C17.2286 8.85 17.3357 8.72143 17.4857 8.65714C17.6357 8.59286 17.8071 8.63571 17.9357 8.76429L20.8929 11.7214C20.9571 11.7857 21 11.8929 21 12C21 12.1071 20.9571 12.2143 20.8714 12.3L18.4071 14.7857C18.8143 14.9143 19.2 15.15 19.5214 15.4714C20.6357 16.5857 20.6357 18.3857 19.5214 19.5C18.9857 20.0357 18.2571 20.3357 17.5071 20.3357C16.7357 20.3357 16.0286 20.0357 15.4929 19.5C15.1714 19.1786 14.9357 18.8143 14.8071 18.3857L12.3 20.8714C12.2143 20.9571 12.1071 21 12 21Z" fill="none" stroke="#7F7F7F" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            <symbol id="custom-rule" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path fill="none" stroke="#7f7f7f" d="M12 21a.42.42 0 0 1-.3-.129L3.129 12.3a.414.414 0 0 1 0-.6L11.7 3.129a.414.414 0 0 1 .6 0l2.957 2.957c.107.107.15.3.107.45a.45.45 0 0 1-.364.278 2.3 2.3 0 0 0-.514.129 2.1 2.1 0 0 0-.686.45 1.96 1.96 0 0 0-.579 1.414c0 .536.215 1.029.579 1.414.771.772 2.036.772 2.829 0 .192-.192.342-.428.45-.685q.096-.258.128-.515a.45.45 0 0 1 .279-.364c.15-.064.321-.021.45.107l2.957 2.957A.4.4 0 0 1 21 12a.42.42 0 0 1-.129.3l-2.464 2.486a2.845 2.845 0 0 1 1.114 4.714 2.86 2.86 0 0 1-2.014.836c-.771 0-1.478-.3-2.014-.836a2.6 2.6 0 0 1-.686-1.114L12.3 20.87A.42.42 0 0 1 12 21Z" />
             </symbol>
 
-            <symbol id="comment" viewBox="0 0 24 24">
-                <path fillRule="evenodd" clipRule="evenodd" d="M12 18.1806C17.5228 18.1806 22 15.0062 22 11.0903C22 7.17444 17.5228 4 12 4C6.47715 4 2 7.17444 2 11.0903C2 13.0483 3.11929 14.8208 4.92893 16.1039C5.39129 16.4318 5.89871 16.7276 6.44404 16.9865C6.59864 17.0599 6.60498 17.4038 6.54935 17.8618L6.49737 18.2243L6.43024 18.6149L6.2829 19.4218L6.21887 19.8089C6.12427 20.4326 6.10139 20.9291 6.3188 20.993C6.48974 21.0433 6.81438 20.8168 7.2061 20.4697L7.51112 20.1892L7.83317 19.8781L8.65954 19.0628C8.71367 19.0102 8.76732 18.9584 8.82034 18.9079L9.12933 18.6209C9.52741 18.2634 9.86266 18.0196 10.0484 18.0457C10.6796 18.1342 11.3322 18.1806 12 18.1806Z" fill="none" stroke="#7F7F7F" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M12.497 11.5955C12.509 11.5975 12.497 11.4045 12.497 11.4045" fill="none" stroke="#7F7F7F" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M8.49701 11.5955C8.50897 11.5975 8.49701 11.4045 8.49701 11.4045" fill="none" stroke="#7F7F7F" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M16.497 11.5955C16.509 11.5975 16.497 11.4045 16.497 11.4045" fill="none" stroke="#7F7F7F" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            <symbol id="comment" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path fill="none" stroke="#7f7f7f" d="M12 18.18c5.523 0 10-3.174 10-7.09S17.523 4 12 4 2 7.174 2 11.09c0 1.958 1.12 3.73 2.929 5.014.462.328.97.624 1.515.883.155.073.161.417.105.875l-.052.362-.067.39-.147.808-.064.387c-.095.624-.118 1.12.1 1.184.17.05.495-.176.887-.523l.305-.28.322-.312.827-.815.16-.155.31-.287c.397-.358.733-.601.918-.575q.949.134 1.952.135Z" />
+                <path fill="none" stroke="#7f7f7f" d="M12.497 11.596c.012.002 0-.191 0-.191M8.497 11.596c.012.002 0-.191 0-.191M16.497 11.596c.012.002 0-.191 0-.191" />
             </symbol>
 
-            <symbol id="switch-editors" viewBox="0 0 24 24">
-                <path d="M4 20.5H19.9828" fill="none" stroke="#67B279" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                <path fillRule="evenodd" clipRule="evenodd" d="M10.7773 16.435L6.5347 12.1924L13.6058 5.12132C14.7773 3.94975 16.6768 3.94975 17.8484 5.12132C19.02 6.29289 19.02 8.19239 17.8484 9.36396L10.7773 16.435Z" fill="none" stroke="#67B279" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                <path fillRule="evenodd" clipRule="evenodd" d="M5.12087 17.8492L6.53508 12.1924L10.7777 16.435L5.12087 17.8492Z" fill="none" stroke="#67B279" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M16.7891 9.0104L13.9607 6.18197" fill="none" stroke="#67B279" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            <symbol id="switch-editors" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path fill="none" stroke="#67b279" d="M4 20.5h15.983M10.777 16.435l-4.242-4.243 7.07-7.07a3 3 0 1 1 4.243 4.242z" />
+                <path fill="none" stroke="#67b279" d="m5.12 17.85 1.415-5.658 4.243 4.243zM16.79 9.01l-2.83-2.828" />
             </symbol>
 
-            <symbol id="plus" viewBox="0 0 24 24">
-                <path d="M4 12H20" fill="none" stroke="#67B279" strokeWidth="1.5" strokeLinecap="round" />
-                <path d="M12 4L12 20" fill="none" stroke="#67B279" strokeWidth="1.5" strokeLinecap="round" />
+            <symbol id="plus" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path fill="none" stroke="#67b279" d="M4 12h16M12 4v16" />
             </symbol>
 
-            <symbol id="user-rules" viewBox="0 0 24 24">
-                <path d="M4.37891 19L9.37891 6" fill="none" stroke="#67B279" strokeWidth="1.5" strokeLinecap="round" />
-                <path d="M8.37891 19L13.3789 6" fill="none" stroke="#67B279" strokeWidth="1.5" strokeLinecap="round" />
-                <path d="M18.5 7V12" fill="none" stroke="#67B279" strokeWidth="1.5" strokeLinecap="round" />
-                <path d="M20.6641 8.25L16.334 10.75" fill="none" stroke="#67B279" strokeWidth="1.5" strokeLinecap="round" />
-                <path d="M20.6641 10.75L16.334 8.25" fill="none" stroke="#67B279" strokeWidth="1.5" strokeLinecap="round" />
+            <symbol id="user-rules" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path fill="none" stroke="#67b279" d="m4.379 19 5-13M8.379 19l5-13M18.5 7v5M20.664 8.25l-4.33 2.5M20.664 10.75l-4.33-2.5" />
             </symbol>
         </svg>
     );

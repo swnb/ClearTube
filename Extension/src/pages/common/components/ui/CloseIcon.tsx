@@ -20,23 +20,27 @@
 
 import React from 'react';
 
-import { translator } from '../../../../../common/translators/translator';
-import { Icon } from '../../../../common/components/ui/Icon';
+import cn from 'classnames';
 
-import './no-filters.pcss';
+import { Icon } from './Icon';
 
 /**
- * All filter tabs: Text and icon displayed when no filters are found after search using the searchbar
+ * Unified close (×) icon used across the extension for dismiss buttons,
+ * search clear buttons, and other close actions.
+ *
+ * Defaults to a 24×24 gray icon. Pass an optional {@link className} to
+ * override sizing or color (e.g. {@code color: inherit} to let a parent
+ * button control the icon tint).
+ *
+ * @param props Component props.
+ * @param props.className Optional additional CSS class for theming.
+ *
+ * @returns An icon hidden from screen readers.
  */
-const NoFiltersFound = () => (
-    <div className="no-filters">
-        <Icon
-            id="#no-filters-found"
-            className="icon--48 icon--gray-default"
-            aria-hidden="true"
-        />
-        <div>{translator.getMessage('options_filters_empty_title')}</div>
-    </div>
+export const CloseIcon = ({ className }: { className?: string }) => (
+    <Icon
+        id="#cross"
+        className={cn('icon--24', !className && 'icon--gray-default', className)}
+        aria-hidden="true"
+    />
 );
-
-export { NoFiltersFound };

@@ -58,6 +58,12 @@ export interface ParsedRuleLine {
     trimmedText: string;
 
     /**
+     * Lowercased version of {@link trimmedText}, cached at parse time
+     * to avoid repeated allocations during case-insensitive filtering.
+     */
+    lowerTrimmedText: string;
+
+    /**
      * Whether the line starts with `!` (comment marker).
      */
     isComment: boolean;
@@ -74,28 +80,28 @@ export interface ParsedRuleLine {
 }
 
 /**
- * A logical grouping of one or more parsed lines rendered as a single list item.
+ * A group of one or more consecutive lines of the same kind.
  *
- * A group consists of zero or more comment lines followed by an optional rule
- * line. If `ruleLine` is `null`, the group represents standalone comments not
- * associated with any rule.
+ * Rules are always single-line groups. Comment blocks are groups of
+ * one or more consecutive comment lines — the block is displayed
+ * together and filtered as one unit.
  */
-export interface RuleGroup {
+export interface RuleLineGroup {
     /**
-     * Unique identifier for React key derivation, based on the `lineIndex` of
-     * the first line in the group.
+     * All lines in this group. For rules, exactly one line. For comment
+     * groups, one or more consecutive comment lines in document order.
      */
-    id: string;
+    lines: ParsedRuleLine[];
 
     /**
-     * Consecutive comment lines preceding the rule (may be empty).
+     * Whether this group is a comment block (true) or a rule (false).
      */
-    commentLines: ParsedRuleLine[];
+    isComment: boolean;
 
     /**
-     * The actual rule line, or `null` for standalone comment blocks.
+     * 0-based position of the first line in the group (used as React key).
      */
-    ruleLine: ParsedRuleLine | null;
+    lineIndex: number;
 }
 
 /**
@@ -131,6 +137,7 @@ export function parseLine(text: string, lineIndex: number): ParsedRuleLine {
     return {
         text,
         trimmedText,
+        lowerTrimmedText: trimmedText.toLowerCase(),
         isComment,
         isBlank,
         lineIndex,
@@ -164,63 +171,100 @@ export function classifyRule(ruleText: string): RuleIconType {
 }
 
 /**
- * Parses a raw user rules string into an array of {@link RuleGroup}s suitable
- * for list rendering.
+ * Parses a raw user rules string into a flat array of {@link ParsedRuleLine}s
+ * suitable for list rendering.
  *
  * Splitting is performed on `\n`, `\r\n`, and `\r` line endings. Blank lines are
- * skipped. Consecutive comment lines immediately preceding a rule are grouped
- * with that rule. Trailing comments (not followed by a rule) form a standalone
- * comment group.
+ * skipped.
  *
  * @param rulesText Raw user rules string (newline-separated).
  *
- * @returns Array of rule groups. Returns an empty array when the input contains
+ * @returns Array of parsed lines. Returns an empty array when the input contains
  * no non-blank lines.
  */
-export function groupRuleLines(rulesText: string): RuleGroup[] {
+export function parseRuleLines(rulesText: string): ParsedRuleLine[] {
     if (!rulesText.trim()) {
         return [];
     }
 
     const rawLines = rulesText.split(/\r\n|\r|\n/);
-    const parsedLines = rawLines.map((line, index) => parseLine(line, index));
+    return rawLines
+        .map((line, index) => parseLine(line, index))
+        .filter((line) => !line.isBlank);
+}
 
-    const groups: RuleGroup[] = [];
-    let pendingComments: ParsedRuleLine[] = [];
+/**
+ * Groups consecutive comment lines from a flat {@link ParsedRuleLine} array
+ * into {@link RuleLineGroup} items.
+ *
+ * Each rule line becomes its own single-line group. Consecutive comment lines
+ * are merged into a single group so that the whole comment block is displayed
+ * together and filtered as one unit.
+ *
+ * @param lines Flat array of parsed lines (as returned by {@link parseRuleLines}).
+ *
+ * @returns Array of line groups.
+ */
+export function groupLines(lines: ParsedRuleLine[]): RuleLineGroup[] {
+    if (lines.length === 0) {
+        return [];
+    }
 
-    for (const line of parsedLines) {
-        if (line.isBlank) {
-            if (pendingComments.length > 0) {
-                groups.push({
-                    id: `group-${pendingComments[0]!.lineIndex}`,
-                    commentLines: pendingComments,
-                    ruleLine: null,
-                });
-                pendingComments = [];
-            }
-            continue;
+    const groups: RuleLineGroup[] = [];
+    let pendingCommentLines: ParsedRuleLine[] = [];
+
+    const flushComments = () => {
+        const firstCommentLineIndex = pendingCommentLines[0]?.lineIndex;
+        if (firstCommentLineIndex === undefined) {
+            return;
         }
+        groups.push({
+            lines: [...pendingCommentLines],
+            isComment: true,
+            lineIndex: firstCommentLineIndex,
+        });
+        pendingCommentLines = [];
+    };
 
+    for (const line of lines) {
         if (line.isComment) {
-            pendingComments.push(line);
-            continue;
+            pendingCommentLines.push(line);
+        } else {
+            flushComments();
+            groups.push({
+                lines: [line],
+                isComment: false,
+                lineIndex: line.lineIndex,
+            });
         }
-
-        groups.push({
-            id: `group-${pendingComments.length > 0 ? pendingComments[0]!.lineIndex : line.lineIndex}`,
-            commentLines: pendingComments,
-            ruleLine: line,
-        });
-        pendingComments = [];
     }
 
-    if (pendingComments.length > 0) {
-        groups.push({
-            id: `group-${pendingComments[0]!.lineIndex}`,
-            commentLines: pendingComments,
-            ruleLine: null,
-        });
-    }
-
+    flushComments();
     return groups;
+}
+
+/**
+ * Filters rule line groups by a search term (case-insensitive substring match).
+ *
+ * A group is kept if **any** of its lines contains the search term. This means
+ * a multi-line comment block is shown in its entirety whenever at least one
+ * of its lines matches.
+ *
+ * @param groups Array of rule line groups.
+ * @param searchTerm Search term (empty string returns all groups).
+ *
+ * @returns Filtered array of rule line groups.
+ */
+export function filterGroups(
+    groups: RuleLineGroup[],
+    searchTerm: string,
+): RuleLineGroup[] {
+    const lowerSearch = searchTerm.trim().toLowerCase();
+    if (!lowerSearch) {
+        return groups;
+    }
+
+    return groups.filter((group) => group.lines.some(
+        (line) => line.lowerTrimmedText.includes(lowerSearch),
+    ));
 }

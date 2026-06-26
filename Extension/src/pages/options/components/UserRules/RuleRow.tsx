@@ -21,9 +21,10 @@
 import React from 'react';
 
 import { Icon } from '../../../common/components/ui/Icon';
+import { Highlight } from '../../../common/components/ui/Highlight';
 
 import {
-    type RuleGroup,
+    type RuleLineGroup,
     RuleIconType,
     classifyRule,
 } from './rule-parser';
@@ -45,30 +46,33 @@ const RULE_ICON_ID: Record<RuleIconType, string> = {
  */
 interface RuleRowProps {
     /**
-     * The rule group to render.
+     * The rule line group to render.
      */
-    group: RuleGroup;
+    group: RuleLineGroup;
+
+    /**
+     * Search term for highlighting (optional).
+     */
+    searchTerm?: string;
 }
 
 /**
- * Renders a single rule group as a list row.
+ * Renders a single rule or comment block as a list row.
  *
- * A group may contain a merged comment block (one comment icon plus one line per
- * comment) and/or a single rule line (a non-functional checkbox, a rule-type
- * icon, and the trimmed rule text). Standalone comment groups render only the
- * comment block and no checkbox.
+ * Comment groups render a comment icon and all comment lines stacked vertically.
+ * Rule groups render a non-functional checkbox, a rule-type icon, and the rule text.
  *
  * @param props Component props.
  *
- * @returns React element representing the rule row.
+ * @returns React element representing the row.
  */
-export const RuleRow: React.FC<RuleRowProps> = ({ group }) => {
-    const { commentLines, ruleLine } = group;
-    const ruleIconType = ruleLine ? classifyRule(ruleLine.trimmedText) : null;
+export const RuleRow: React.FC<RuleRowProps> = ({ group, searchTerm = '' }) => {
+    const { isComment, lines } = group;
+    const term = searchTerm.trim();
 
-    return (
-        <div className={styles.row}>
-            {commentLines.length > 0 && (
+    if (isComment) {
+        return (
+            <div className={styles.row}>
                 <div className={styles.comment}>
                     <Icon
                         id={RULE_ICON_ID[RuleIconType.Comment]}
@@ -76,35 +80,50 @@ export const RuleRow: React.FC<RuleRowProps> = ({ group }) => {
                         aria-hidden="true"
                     />
                     <div className={styles.commentText}>
-                        {commentLines.map((comment) => (
-                            <span
-                                key={comment.lineIndex}
-                                className={styles.commentLine}
-                            >
-                                {comment.trimmedText}
+                        {lines.map((line) => (
+                            <span key={line.lineIndex} className={styles.commentLine}>
+                                <Highlight
+                                    text={line.trimmedText}
+                                    term={term}
+                                    highlightClassName={styles.highlight}
+                                />
                             </span>
                         ))}
                     </div>
                 </div>
-            )}
-            {ruleLine && ruleIconType && (
-                <div className={styles.rule}>
-                    <input
-                        type="checkbox"
-                        defaultChecked
-                        className={styles.checkbox}
-                        aria-label={ruleLine.trimmedText}
+            </div>
+        );
+    }
+
+    // Non-comment groups always contain exactly one line.
+    const ruleLine = lines[0];
+    if (!ruleLine) {
+        return null;
+    }
+    const ruleIconType = classifyRule(ruleLine.trimmedText);
+
+    return (
+        <div className={styles.row}>
+            <div className={styles.rule}>
+                <input
+                    type="checkbox"
+                    defaultChecked
+                    className={styles.checkbox}
+                    aria-label={ruleLine.trimmedText}
+                />
+                <Icon
+                    id={RULE_ICON_ID[ruleIconType]}
+                    className={styles.icon}
+                    aria-hidden="true"
+                />
+                <span className={styles.ruleText}>
+                    <Highlight
+                        text={ruleLine.trimmedText}
+                        term={term}
+                        highlightClassName={styles.highlight}
                     />
-                    <Icon
-                        id={RULE_ICON_ID[ruleIconType]}
-                        className={styles.icon}
-                        aria-hidden="true"
-                    />
-                    <span className={styles.ruleText}>
-                        {ruleLine.trimmedText}
-                    </span>
-                </div>
-            )}
+                </span>
+            </div>
         </div>
     );
 };

@@ -29,35 +29,78 @@ import React, {
 
 import classNames from 'classnames';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { debounce } from 'lodash-es';
 
 import { translator } from '../../../../common/translators/translator';
 import { Icon } from '../../../common/components/ui/Icon';
+import { CloseIcon } from '../../../common/components/ui/CloseIcon';
 import { messenger } from '../../../services/messenger';
 import { logger } from '../../../../common/logger';
+import { NoSearchMatch } from '../common/NoSearchMatch';
 
-import { groupRuleLines } from './rule-parser';
+import {
+    filterGroups,
+    groupLines,
+    parseRuleLines,
+} from './rule-parser';
+import {
+    ESTIMATED_ROW_HEIGHT_PX,
+    ICON_HEIGHT_PX,
+    LINE_HEIGHT_PX,
+    ROW_PADDING_PX,
+} from './rule-row-constants';
 import { RuleRow } from './RuleRow';
 
 import styles from './UserRulesList.module.pcss';
 
 /**
- * Estimated height (px) of a single rule row, used by the virtualizer as an
- * initial guess before actual measurements are available.
+ * Debounce delay in milliseconds for search input before applying the filter.
  */
-const ESTIMATED_ROW_HEIGHT_PX = 44;
+const SEARCH_DEBOUNCE_MS = 150;
 
 /**
- * Read-only user rules list with a (non-functional) search box and "Create
+ * Read-only user rules list with a functional search box and "Create
  * rule" button. Rules are parsed into groups and rendered as a virtualized
  * list; an empty rules set shows a placeholder.
  *
  * @param props Component props.
  * @param props.disabled Whether the list is disabled (grayed out) when user rules are toggled off.
+ * @param props.initialRules Optional preloaded rules string. When provided, it is used as the
+ * initial content instead of fetching from the background, enabling optimistic
+ * rendering after the Edit → View toggle without waiting for the save to complete.
  */
-export const UserRulesList: FC<{ disabled?: boolean }> = ({ disabled = false }) => {
-    const [userRules, setUserRules] = useState('');
+export const UserRulesList: FC<{ disabled?: boolean; initialRules?: string }> = ({
+    disabled = false,
+    initialRules,
+}) => {
+    const [userRules, setUserRules] = useState(initialRules ?? '');
+    const [searchTerm, setSearchTerm] = useState('');
+    const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
+
+    // Stable debounced setter — intentionally lives for the component's
+    // lifetime via empty deps to avoid re-creating the debounce timer on
+    // every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const setSearchTermDebounced = useCallback(
+        debounce((value: string) => {
+            setDebouncedSearchTerm(value);
+        }, SEARCH_DEBOUNCE_MS),
+        [],
+    );
 
     useEffect(() => {
+        return () => {
+            setSearchTermDebounced.cancel();
+        };
+    }, [setSearchTermDebounced]);
+
+    useEffect(() => {
+        // When initial rules are provided (optimistic Edit → View transition),
+        // skip the background fetch — the content is already the latest.
+        if (initialRules !== undefined) {
+            return;
+        }
+
         // FIXME (AG-54949): Make sure we can handle big amount of rules e.g. 100k+ rules.
         // This would require chunk fetch from background and possibly other optimizations.
         const fetchUserRules = async () => {
@@ -70,20 +113,90 @@ export const UserRulesList: FC<{ disabled?: boolean }> = ({ disabled = false }) 
         };
 
         fetchUserRules();
+        // One-shot signal on mount to skip the background fetch.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const ruleGroups = useMemo(() => groupRuleLines(userRules), [userRules]);
+    const lines = useMemo(() => parseRuleLines(userRules), [userRules]);
+    const groups = useMemo(() => groupLines(lines), [lines]);
+    const ruleGroups = useMemo(
+        () => filterGroups(groups, debouncedSearchTerm),
+        [groups, debouncedSearchTerm],
+    );
 
     const scrollAreaRef = useRef<HTMLDivElement>(null);
+    const searchInputRef = useRef<HTMLInputElement>(null);
 
     const virtualizer = useVirtualizer({
         count: ruleGroups.length,
         getScrollElement: () => scrollAreaRef.current,
-        estimateSize: useCallback(() => ESTIMATED_ROW_HEIGHT_PX, []),
+        estimateSize: useCallback(
+            (index: number) => {
+                const group = ruleGroups[index];
+                if (!group) {
+                    return ESTIMATED_ROW_HEIGHT_PX;
+                }
+                if (group.isComment) {
+                    // Comment: icon (24px) + lineCount * lineHeight (20px each) + padding (16px)
+                    // The icon sits alongside the first line; total height is driven
+                    // by the text block height, capped at icon height.
+                    const commentTextHeight = Math.max(
+                        group.lines.length * LINE_HEIGHT_PX,
+                        ICON_HEIGHT_PX,
+                    );
+                    return commentTextHeight + ROW_PADDING_PX;
+                }
+                return ESTIMATED_ROW_HEIGHT_PX;
+            },
+            [ruleGroups],
+        ),
     });
+
+    /**
+     * Force the virtualizer to remeasure all rows whenever the filtered rule
+     * groups change. Uses {@link requestAnimationFrame} inside
+     * {@link useEffect} so that {@code measureElement} refs (backed by
+     * {@code ResizeObserver}) have time to capture real DOM sizes before we
+     * recalculate positions.
+     */
+    useEffect(() => {
+        const raf = requestAnimationFrame(() => {
+            virtualizer.measure();
+        });
+        return () => cancelAnimationFrame(raf);
+    }, [ruleGroups, virtualizer]);
+
+    const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+        const { value } = event.target;
+        setSearchTerm(value);
+        setSearchTermDebounced(value);
+    };
+
+    const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === 'Escape') {
+            handleClearSearch();
+        }
+    };
+
+    const handleClearSearch = () => {
+        setSearchTerm('');
+        setSearchTermDebounced.cancel();
+        setDebouncedSearchTerm('');
+        searchInputRef.current?.focus();
+    };
 
     const renderBody = () => {
         if (ruleGroups.length === 0) {
+            // Only show "no match" when the unfiltered list had rules that
+            // were filtered out; otherwise there were never any rules.
+            if (groups.length > 0 && searchTerm.trim()) {
+                return (
+                    <NoSearchMatch
+                        message={translator.getMessage('options_user_rules_no_match')}
+                    />
+                );
+            }
+
             return (
                 <div className={styles.placeholder}>
                     {translator.getMessage('options_user_rules_empty_placeholder')}
@@ -110,14 +223,14 @@ export const UserRulesList: FC<{ disabled?: boolean }> = ({ disabled = false }) 
                         }
                         return (
                             <div
-                                key={group.id}
+                                key={group.lineIndex}
                                 data-index={virtualItem.index}
                                 ref={virtualizer.measureElement}
                                 className={styles.virtualRow}
                                 // Per-item offset is computed by the virtualizer at runtime.
                                 style={{ transform: `translateY(${virtualItem.start}px)` }}
                             >
-                                <RuleRow group={group} />
+                                <RuleRow group={group} searchTerm={searchTerm} />
                             </div>
                         );
                     })}
@@ -129,12 +242,29 @@ export const UserRulesList: FC<{ disabled?: boolean }> = ({ disabled = false }) 
     return (
         <div className={classNames(styles.container, disabled && styles.disabled)}>
             <div className={styles.toolbar}>
-                <input
-                    type="text"
-                    className={styles.search}
-                    placeholder={translator.getMessage('options_user_rules_search_placeholder')}
-                    aria-label={translator.getMessage('options_user_rules_search_placeholder')}
-                />
+                <div className={styles.searchWrapper}>
+                    <input
+                        ref={searchInputRef}
+                        type="text"
+                        className={styles.search}
+                        placeholder={translator.getMessage('options_user_rules_search_placeholder')}
+                        aria-label={translator.getMessage('options_user_rules_search_placeholder')}
+                        value={searchTerm}
+                        onChange={handleSearchChange}
+                        onKeyDown={handleSearchKeyDown}
+                    />
+                    {searchTerm && (
+                        <button
+                            type="button"
+                            className={styles.clearButton}
+                            onClick={handleClearSearch}
+                            aria-label={translator.getMessage('options_user_rules_clear_search')}
+                            aria-keyshortcuts="Escape"
+                        >
+                            <CloseIcon className={styles.clearIcon} />
+                        </button>
+                    )}
+                </div>
             </div>
             <button
                 type="button"

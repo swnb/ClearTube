@@ -178,6 +178,7 @@ pnpm increment                           # Increment build version
 7. Verify MobX decorators are correct (`@action` vs `@override`)
 8. Check memory cleanup (dispose timers, listeners, observers)
 9. Confirm TypeScript types are correct (no `any` without justification)
+10. If adding or updating asset images, run `svgo` on them to optimize file size
 
 ### Copyright Header
 

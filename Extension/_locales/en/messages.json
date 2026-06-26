@@ -870,8 +870,14 @@
     "options_user_rules_search_placeholder": {
         "message": "Search"
     },
+    "options_user_rules_clear_search": {
+        "message": "Clear search"
+    },
     "options_user_rules_create_rule": {
         "message": "Create rule"
+    },
+    "options_user_rules_no_match": {
+        "message": "Nothing found"
     },
     "options_user_rules_switch_to_editor": {
         "message": "Switch to editor view"

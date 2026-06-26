@@ -25,6 +25,7 @@ import {
     screen,
     cleanup,
     waitFor,
+    fireEvent,
 } from '@testing-library/react';
 import {
     afterEach,
@@ -33,6 +34,7 @@ import {
     expect,
     vi,
 } from 'vitest';
+import { type DebouncedFunc } from 'lodash-es';
 
 import { UserRulesList } from '../../../../../../Extension/src/pages/options/components/UserRules/UserRulesList';
 
@@ -61,6 +63,24 @@ vi.mock('../../../../../../Extension/src/pages/common/components/ui/Icon', () =>
     Icon: ({ id }: { id: string }) => React.createElement('svg', { 'data-testid': `icon-${id}` }),
 }));
 
+vi.mock('lodash-es', async () => {
+    const actual = await vi.importActual('lodash-es');
+    type Debounced = DebouncedFunc<(...args: unknown[]) => unknown>;
+    const { debounce: actualDebounce } = actual as { debounce: (...args: unknown[]) => Debounced };
+    return {
+        ...actual,
+        debounce: (fn: (...args: unknown[]) => unknown) => {
+            const debounced = actualDebounce(fn as () => void, 0);
+            const mock = vi
+                .fn(fn)
+                .mockImplementation((...args: unknown[]) => fn(...args)) as unknown as Debounced;
+            mock.cancel = debounced.cancel;
+            mock.flush = debounced.flush;
+            return mock;
+        },
+    };
+});
+
 // Render all items synchronously (no real measurement needed for assertions).
 vi.mock('@tanstack/react-virtual', () => ({
     useVirtualizer: ({ count }: { count: number }) => ({
@@ -71,6 +91,7 @@ vi.mock('@tanstack/react-virtual', () => ({
             start: index * 44,
         })),
         measureElement: () => undefined,
+        measure: () => undefined,
     }),
 }));
 
@@ -112,5 +133,61 @@ describe('UserRulesList', () => {
         expect(screen.getByText('@@||b.com^')).toBeTruthy();
         expect(screen.getByText('! c')).toBeTruthy();
         expect(screen.queryByText('options_user_rules_empty_placeholder')).toBeNull();
+    });
+
+    it('filters rules by search term', async () => {
+        getUserRulesEditorData.mockResolvedValue({
+            userRules: '||example.com^\n||other.com^\n! comment',
+        });
+        render(<UserRulesList />);
+
+        await waitFor(() => {
+            expect(screen.getByText('||example.com^')).toBeTruthy();
+        });
+
+        const searchInput = screen.getByPlaceholderText('options_user_rules_search_placeholder');
+        fireEvent.change(searchInput, { target: { value: 'example' } });
+
+        // When searching, the text is split into chunks, so we check for the highlighted "example"
+        expect(screen.getByText('example')).toBeTruthy();
+        expect(screen.queryByText('||other.com^')).toBeNull();
+    });
+
+    it('shows no-match placeholder with image and text when search yields zero results', async () => {
+        getUserRulesEditorData.mockResolvedValue({
+            userRules: '||example.com^',
+        });
+        render(<UserRulesList />);
+
+        await waitFor(() => {
+            expect(screen.getByText('||example.com^')).toBeTruthy();
+        });
+
+        const searchInput = screen.getByPlaceholderText('options_user_rules_search_placeholder');
+        fireEvent.change(searchInput, { target: { value: 'nonexistent' } });
+
+        expect(screen.getByText('options_user_rules_no_match')).toBeTruthy();
+    });
+
+    it('clears search when clear button is clicked', async () => {
+        getUserRulesEditorData.mockResolvedValue({
+            userRules: '||example.com^\n||other.com^',
+        });
+        render(<UserRulesList />);
+
+        await waitFor(() => {
+            expect(screen.getByText('||example.com^')).toBeTruthy();
+        });
+
+        const searchInput = screen.getByPlaceholderText('options_user_rules_search_placeholder') as HTMLInputElement;
+        fireEvent.change(searchInput, { target: { value: 'example' } });
+
+        expect(screen.queryByText('||other.com^')).toBeNull();
+
+        const clearButton = screen.getByTestId('icon-#cross').closest('button');
+        fireEvent.click(clearButton!);
+
+        expect(searchInput.value).toBe('');
+        expect(screen.getByText('||other.com^')).toBeTruthy();
     });
 });

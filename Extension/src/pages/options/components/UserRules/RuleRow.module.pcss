@@ -1,7 +1,6 @@
 .row {
     display: flex;
     flex-direction: column;
-    gap: 16px;
     padding: 8px 16px;
 }
 
@@ -9,7 +8,6 @@
     display: flex;
     align-items: flex-start;
     gap: 12px;
-    /* align comment icon under the rule icon column (checkbox width + gap) */
     padding-left: 32px;
     color: var(--text-user-rules-gray-default);
 }
@@ -75,4 +73,8 @@
 
 .checkbox:focus-visible {
     outline: 2px solid var(--outline);
+}
+
+.highlight {
+    background-color: var(--fills-backgrounds-highlight-attention-default);
 }
