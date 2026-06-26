@@ -70,6 +70,12 @@ export class Telemetry {
     private static isSessionStartInProgress = false;
 
     /**
+     * Flag indicating that session_start has been successfully sent in this
+     * process lifetime.
+     */
+    private static isSessionStartSent = false;
+
+    /**
      * Initializes telemetry service.
      *
      * Generates or retrieves synthetic ID, collects user agent and props,
@@ -257,7 +263,7 @@ export class Telemetry {
      * Prevents concurrent calls to avoid duplicate requests.
      */
     private static async runSessionStart(): Promise<void> {
-        if (!Telemetry.isAnonymizedUsageDataAllowed()) {
+        if (!Telemetry.isAnonymizedUsageDataAllowed() || Telemetry.isSessionStartSent) {
             return;
         }
 
@@ -283,6 +289,7 @@ export class Telemetry {
 
             const response = await TelemetryApi.sendSessionStart(request);
             await ABTestManager.processResponse(response);
+            Telemetry.isSessionStartSent = true;
         } catch (e) {
             logger.debug('[ext.Telemetry.runSessionStart]: session_start failed', e);
         } finally {

@@ -50,6 +50,7 @@ vi.mock('../../../../Extension/src/background/api', () => ({
     },
     TelemetryApi: {
         sendEvent: vi.fn(),
+        sendSessionStart: vi.fn().mockResolvedValue({ versions: {} }),
     },
 }));
 
@@ -98,6 +99,13 @@ describe('Telemetry', () => {
                 update_interval: null,
             },
         });
+
+        // Reset session start state so each test starts fresh
+        // @ts-ignore - accessing private field for testing
+        Telemetry.isSessionStartSent = false;
+        // @ts-ignore - accessing private field for testing
+        Telemetry.isSessionStartInProgress = false;
+        vi.mocked(TelemetryApi.sendSessionStart).mockResolvedValue({ versions: {} });
 
         await Telemetry.init();
     });
@@ -197,6 +205,37 @@ describe('Telemetry', () => {
             await Telemetry.sendPageViewEvent(TelemetryScreenName.GeneralSettings, 'page-1');
 
             expect(TelemetryApi.sendEvent).toHaveBeenCalledTimes(3);
+        });
+    });
+
+    describe('session_start', () => {
+        test('sends session_start during init when telemetry is enabled', async () => {
+            // beforeEach calls init() with telemetry enabled
+            expect(TelemetryApi.sendSessionStart).toHaveBeenCalledTimes(1);
+        });
+
+        test('does not send session_start again on re-init', async () => {
+            vi.clearAllMocks();
+            await Telemetry.init();
+
+            expect(TelemetryApi.sendSessionStart).not.toHaveBeenCalled();
+        });
+
+        test('does not send session_start when telemetry is disabled', async () => {
+            // @ts-ignore - accessing private field for testing
+            Telemetry.isSessionStartSent = false;
+            // @ts-ignore - accessing private field for testing
+            Telemetry.isSessionStartInProgress = false;
+            vi.clearAllMocks();
+            vi.mocked(SettingsApi.getSetting).mockImplementation((key) => {
+                if (key === SettingOption.AllowAnonymizedUsageData) {
+                    return false;
+                }
+                return undefined;
+            });
+            await Telemetry.init();
+
+            expect(TelemetryApi.sendSessionStart).not.toHaveBeenCalled();
         });
     });
 
