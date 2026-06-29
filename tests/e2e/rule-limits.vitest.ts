@@ -54,8 +54,21 @@ const e2eMatrix = getE2EMatrix();
 
 /**
  * Timeout for waiting for a DOM element to appear, in milliseconds.
+ *
+ * The "before oversized rulesets" session launches with `RULE_LIMITS_CONFIG`
+ * (`staticFiltersIds: [2, 10]`), which enables the English filter ruleset
+ * (`ruleset_2`, ~18 MB / hundreds of thousands of DNR rules) at startup.
+ * Registering such a large ruleset keeps the MV3 service worker busy, so the
+ * popup's protection switch (`button[role="switch"]`) may not render for well
+ * over 10 s on a slow CI host (headless Chrome in Docker). 30 s gives enough
+ * headroom while staying well under the 120 s test timeout; it also aligns
+ * with the Chromium config-hook / engine-start timeouts
+ * (`CHROMIUM_CONFIG_HOOK_TIMEOUT_MS` / `CHROMIUM_ENGINE_START_TIMEOUT_MS`).
+ *
+ * The "with oversized rulesets" sessions inject `config: null` (no ruleset
+ * enable) and therefore render the UI in a few seconds.
  */
-const SELECTOR_WAIT_TIMEOUT_MS = 10_000;
+const SELECTOR_WAIT_TIMEOUT_MS = 30_000;
 
 /**
  * Locale-independent selector for the rule-limits notification button.
