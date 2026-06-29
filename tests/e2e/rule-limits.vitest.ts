@@ -27,6 +27,8 @@ import {
     it,
 } from 'vitest';
 
+import { type Configuration } from '@adguard/tswebextension/mv3';
+
 import { logInfo, logSection } from '../../tools/browser-test/logger';
 import { unpackE2EArtifact } from '../../tools/browser-test/e2e/artifacts';
 import {
@@ -36,6 +38,7 @@ import {
     openE2ESurface,
 } from '../../tools/browser-test/e2e/session';
 import { E2ESurfaceId } from '../../tools/browser-test/e2e/types';
+import { DEFAULT_EXTENSION_CONFIG } from '../../tools/browser-test/test-constants';
 
 import {
     expectNoErrors,
@@ -55,6 +58,27 @@ const e2eMatrix = getE2EMatrix();
 const SELECTOR_WAIT_TIMEOUT_MS = 10_000;
 
 /**
+ * Locale-independent selector for the rule-limits notification button.
+ *
+ * Both popup and options pages render the notification button inside a
+ * `.notifications` → `.notification` → `.notification__content` container.
+ * Using a structural selector avoids dependence on the browser locale, which
+ * determines the button's `title` text (e.g. "Rule limits" in English,
+ * "Лимит правил" in Russian).
+ *
+ * Note: the popup wraps buttons in `.notification__buttons`, while the
+ * options page places them directly in `.notification__content`. Using
+ * `.notification__content button` matches both structures.
+ */
+const RULE_LIMITS_NOTIFICATION_BUTTON_SELECTOR = '.notifications .notification .notification__content button';
+
+/**
+ * Locale-independent selector for the rule-limits notification container.
+ * Used for negative checks — verifying the notification does NOT appear.
+ */
+const RULE_LIMITS_NOTIFICATION_SELECTOR = '.notifications .notification';
+
+/**
  * Short timeout for negative checks — verifying an element does NOT appear.
  */
 const ABSENT_SELECTOR_TIMEOUT_MS = 2000;
@@ -64,6 +88,21 @@ const ABSENT_SELECTOR_TIMEOUT_MS = 2000;
  * Must not exceed vitest.config.ts hookTimeout (120_000).
  */
 const BEFORE_ALL_TIMEOUT_MS = 120_000;
+
+/**
+ * Test configuration that enables the English filter (2) and the Search &
+ * Self-Promo filter (10). These correspond to ruleset_2 and ruleset_10 — the
+ * rulesets that will be replaced with oversized versions.
+ *
+ * The default test config (DEFAULT_EXTENSION_CONFIG) sets staticFiltersIds: [],
+ * which disables all rulesets. Without any enabled rulesets the rule-limits
+ * detection can never trigger, so we must explicitly enable the filters whose
+ * rulesets will be oversized.
+ */
+const RULE_LIMITS_CONFIG: Configuration = {
+    ...DEFAULT_EXTENSION_CONFIG,
+    staticFiltersIds: [2, 10],
+};
 
 logSection(`E2E rule limits tests (${e2eEnv})`);
 logInfo(`Selected matrix: ${e2eMatrix.map((entry) => entry.id).join(', ')}`);
@@ -87,7 +126,9 @@ mv3Entries.forEach((entry) => {
 
         beforeAll(async () => {
             logInfo('[rule-limits] Launching Chromium session (clean extension)');
-            e2eSession = await launchE2ESession(entry, extensionPath);
+            e2eSession = await launchE2ESession(entry, extensionPath, {
+                config: RULE_LIMITS_CONFIG,
+            });
         }, BEFORE_ALL_TIMEOUT_MS);
 
         afterAll(async () => {
@@ -110,7 +151,7 @@ mv3Entries.forEach((entry) => {
                     await page.waitForSelector('button[role="switch"]', SELECTOR_WAIT_TIMEOUT_MS);
                     await expect(
                         page.waitForSelector(
-                            'button[title="Rule limits"]',
+                            RULE_LIMITS_NOTIFICATION_SELECTOR,
                             ABSENT_SELECTOR_TIMEOUT_MS,
                         ),
                     ).rejects.toThrow();
@@ -128,7 +169,7 @@ mv3Entries.forEach((entry) => {
                     await page.waitForSelector('#root .page', SELECTOR_WAIT_TIMEOUT_MS);
                     await expect(
                         page.waitForSelector(
-                            'button[title="Rule limits"]',
+                            RULE_LIMITS_NOTIFICATION_SELECTOR,
                             ABSENT_SELECTOR_TIMEOUT_MS,
                         ),
                     ).rejects.toThrow();
@@ -141,27 +182,91 @@ mv3Entries.forEach((entry) => {
 
     /**
      * Test strategy:
-     * 1. Launch with normal rulesets → extension records expected filters
-     *    in IndexedDB / chrome.storage.local.
-     * 2. Close browser — persistent Chromium profile stays on disk.
-     * 3. Replace ruleset_2 + ruleset_10 with oversized versions, update checksums.
-     * 4. Re-launch with same profile. Extension remembers expected filters,
-     *    but Chrome disables some (budget exceeded).
-     *    Mismatch → areFilterLimitsExceeded = true → notification.
+     *
+     * The dev build does not ship text-rule filter files (only DNR rulesets),
+     * so the extension's initDefaultFilters() cannot load filters on first
+     * install — no filters end up enabled in the extension's filter-state
+     * storage. Without enabled filters in state, areFilterLimitsExceeded()
+     * always returns false because both expected and actual enabled filters
+     * are empty.
+     *
+     * To work around this, we use a two-session approach:
+     *
+     * 1. First session (setup): Launch with config: null (clean profile).
+     *    App initializes normally (isInstall=true), writes app-version to
+     *    storage, runs engine.start() with empty staticFiltersIds
+     *    (no rulesets enabled).
+     *
+     * 2. After first session init, write filter-state {2, 10 enabled} and
+     *    rules-limits [2, 10] to chrome.storage.local. Also write app-version
+     *    to ensure isInstall=false on the next session.
+     *
+     * 3. Close the first session to terminate the SW.
+     *
+     * 4. Second session: Launch with config: null, cleanProfile: false (reuses
+     *    the persistent profile with injected state). The new SW reads:
+     *      - app-version → isInstall=false, isUpdate=false
+     *      - filters-state → filters 2 and 10 are enabled
+     *      - rules-limits → [2, 10]
+     *    Then engine.start() reads staticFiltersIds [2, 10] from
+     *    FiltersApi.getEnabledFilters(). TsWebExtension.configure() tries to
+     *    enable ruleset_2 and ruleset_10 (both oversized, 200K rules each,
+     *    400K total > Chrome's ~330K budget). Chrome's
+     *    updateEnabledRulesets() fails → no rulesets enabled. The mismatch
+     *    between expected [2, 10] and actual [] triggers
+     *    areFilterLimitsExceeded() = true → notification shown.
      */
     describe(`[rule-limits] ${entry.id} — with oversized rulesets`, () => {
         let e2eSession: E2ESession | undefined;
 
         beforeAll(async () => {
-            logInfo('[rule-limits] Warm-up launch (normal rulesets)');
-            const cleanSession = await launchE2ESession(entry, extensionPath);
-            await closeE2ESession(cleanSession);
-
-            logInfo('[rule-limits] Injecting oversized rulesets');
+            // --- Session 1: Setup ---
+            logInfo('[rule-limits] Injecting oversized rulesets (before launch)');
             await applyOversizedRulesets(extensionPath);
 
-            logInfo('[rule-limits] Relaunching (oversized rulesets)');
-            e2eSession = await launchE2ESession(entry, extensionPath, { cleanProfile: false });
+            logInfo('[rule-limits] Launching setup session (clean profile)');
+            const setupSession = await launchE2ESession(entry, extensionPath, {
+                config: null,
+            });
+            // This test is MV3-only (filtered via mv3Entries), so the session
+            // is always a Chromium session with a backgroundTarget.
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const setupTarget = (setupSession as any).session.backgroundTarget;
+
+            // Wait for any post-init tasks (filterUpdateService, Telemetry,
+            // etc.) to finish so their debounced storage saves don't
+            // overwrite our injected data.
+            await new Promise<void>((resolve) => {
+                setTimeout(resolve, 2_000);
+            });
+
+            // Write filter-state and rules-limits to chrome.storage.local.
+            logInfo('[rule-limits] Writing filter state to storage');
+            await setupTarget.evaluate(async () => {
+                const filterState = JSON.stringify({
+                    2: { enabled: true, installed: true, loaded: true },
+                    10: { enabled: true, installed: true, loaded: true },
+                });
+
+                const result = await chrome.storage.local.get('adguard-settings');
+                const settings = result['adguard-settings'] ?? {};
+                settings['filters-state'] = filterState;
+
+                await chrome.storage.local.set({
+                    'adguard-settings': settings,
+                    'rules-limits': JSON.stringify([2, 10]),
+                });
+            });
+
+            logInfo('[rule-limits] Closing setup session');
+            await closeE2ESession(setupSession);
+
+            // --- Session 2: Verify notification ---
+            logInfo('[rule-limits] Launching test session (reusing profile)');
+            e2eSession = await launchE2ESession(entry, extensionPath, {
+                config: null,
+                cleanProfile: false,
+            });
         }, BEFORE_ALL_TIMEOUT_MS);
 
         afterAll(async () => {
@@ -176,10 +281,16 @@ mv3Entries.forEach((entry) => {
             const page = await openE2ESurface(session, entry, surface);
 
             try {
-                await page.waitForSelector('button[title="Rule limits"]', SELECTOR_WAIT_TIMEOUT_MS);
+                // Wait for the popup to fully load
+                await page.waitForSelector('button[role="switch"]', SELECTOR_WAIT_TIMEOUT_MS);
+                // Then check for rule limits notification
+                await page.waitForSelector(
+                    RULE_LIMITS_NOTIFICATION_BUTTON_SELECTOR,
+                    SELECTOR_WAIT_TIMEOUT_MS,
+                );
 
                 expect(
-                    await page.querySelectorCount('button[title="Rule limits"]'),
+                    await page.querySelectorCount(RULE_LIMITS_NOTIFICATION_BUTTON_SELECTOR),
                 ).toBeGreaterThan(0);
 
                 const bgErrors = await page.getBackgroundErrors();
@@ -196,9 +307,12 @@ mv3Entries.forEach((entry) => {
 
             try {
                 await page.waitForSelector('#root .page', SELECTOR_WAIT_TIMEOUT_MS);
-                await page.waitForSelector('button[title="Rule limits"]', SELECTOR_WAIT_TIMEOUT_MS);
+                await page.waitForSelector(
+                    RULE_LIMITS_NOTIFICATION_BUTTON_SELECTOR,
+                    SELECTOR_WAIT_TIMEOUT_MS,
+                );
 
-                await page.clickSelector('button[title="Rule limits"]');
+                await page.clickSelector(RULE_LIMITS_NOTIFICATION_BUTTON_SELECTOR);
                 await page.waitForSelector('.rules-limits', SELECTOR_WAIT_TIMEOUT_MS);
 
                 const bgErrors = await page.getBackgroundErrors();

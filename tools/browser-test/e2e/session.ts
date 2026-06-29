@@ -18,6 +18,8 @@
  * along with AdGuard Browser Extension. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { type Configuration } from '@adguard/tswebextension/mv3';
+
 import { logInfo } from '../logger';
 
 import type { E2EPageHandle } from './page-handle';
@@ -66,20 +68,33 @@ const getE2EHeadlessMode = (): string => {
  *
  * @param entry E2E matrix entry.
  * @param extensionPath Unpacked extension path.
+ * @param options Launch options.
+ * @param options.cleanProfile If true (default), deletes the profile directory
+ * before launching. Set to false to reuse a persistent profile.
+ * @param options.config Configuration to inject into the extension. Pass null to
+ * let the extension use its own configuration, or a Configuration object for a
+ * custom config. Defaults to DEFAULT_EXTENSION_CONFIG.
  *
  * @returns E2E session.
  */
 export const launchE2ESession = async (
     entry: E2EMatrixEntry,
     extensionPath: string,
-    { cleanProfile = true }: { cleanProfile?: boolean } = {},
+    { cleanProfile = true, config }: {
+        cleanProfile?: boolean;
+        config?: Configuration | null;
+    } = {},
 ): Promise<E2ESession> => {
     if (entry.engine === E2EBrowserEngine.PlaywrightChromium) {
         logInfo(`[${entry.id}] launching Chromium (${getE2EHeadlessMode()})`);
 
         return {
             engine: E2EBrowserEngine.PlaywrightChromium,
-            session: await launchChromiumE2ESession(entry, extensionPath, { cleanProfile }),
+            session: await launchChromiumE2ESession(
+                entry,
+                extensionPath,
+                { cleanProfile, config },
+            ),
         };
     }
 

@@ -50,11 +50,28 @@ const METADATA_RULESET_ID = 'ruleset_0';
  */
 type GeneratedDnrRule = DeclarativeRule & {
     /**
-     * Empty metadata object required by the extension's ruleset JSON format —
-     * every rule entry must have it, though the oversized test rules carry no
-     * actual metadata.
+     * Metadata object required by the extension's ruleset JSON format.
+     * The first rule (id=1, the "dummy" metadata rule) carries
+     * filterContent / metadata / lazyMetadata that RuleSetsLoaderApi
+     * reads during syncRuleSetWithIdb. Other rules carry empty metadata.
      */
-    metadata: Record<string, never>;
+    metadata: Record<string, unknown>;
+};
+
+/**
+ * Metadata for the first rule (id=1) in each oversized ruleset.
+ *
+ * RuleSetsLoaderApi.syncRuleSetWithIdb reads parsedRuleSet[0].metadata
+ * and destructures { filterContent } from it. Without filterContent, the
+ * sync throws “Cannot destructure property 'length' of 'original'”.
+ * An empty string is sufficient — the oversized rulesets exist only to
+ * inflate the rule count past Chrome's static-rule budget, not to provide
+ * real filter content.
+ */
+const FIRST_RULE_METADATA: Record<string, unknown> = {
+    filterContent: '',
+    metadata: {},
+    lazyMetadata: {},
 };
 
 /**
@@ -71,7 +88,10 @@ const createRuleEntry = (i: number): GeneratedDnrRule => ({
         urlFilter: `test-rule-${i}.adguard.com`,
         resourceTypes: [ResourceType.XmlHttpRequest],
     },
-    metadata: {},
+    // The first rule (id=1) is the "dummy" metadata rule that carries
+    // filterContent and ruleset-level metadata. All other rules carry
+    // empty metadata.
+    metadata: i === 1 ? FIRST_RULE_METADATA : {},
 });
 
 /**
@@ -132,7 +152,6 @@ interface MetadataRulesetEntry {
     action: { type: string };
     condition: { urlFilter: string; resourceTypes: string[] };
     metadata: {
-        byteRangeMapsCollection: Record<string, unknown>;
         checksums: Record<string, string>;
     };
 }
