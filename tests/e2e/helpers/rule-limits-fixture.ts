@@ -26,8 +26,8 @@ import {
     type DeclarativeRule,
     ResourceType,
     RuleActionType,
-} from '@adguard/tsurlfilter/es/declarative-converter';
-import { getRuleSetPath } from '@adguard/tsurlfilter/es/declarative-converter-utils';
+    getRuleSetPath,
+} from '@adguard/dnr-converter';
 
 /**
  * Number of rules to generate per oversized ruleset.
@@ -66,7 +66,7 @@ type GeneratedDnrRule = DeclarativeRule & {
  */
 const createRuleEntry = (i: number): GeneratedDnrRule => ({
     id: i,
-    action: { type: RuleActionType.BLOCK },
+    action: { type: RuleActionType.Block },
     condition: {
         urlFilter: `test-rule-${i}.adguard.com`,
         resourceTypes: [ResourceType.XmlHttpRequest],
