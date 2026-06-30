@@ -2,17 +2,17 @@
   "dev": {
     "chrome": {
       "version": "5.4.3+7.build.20260514070052",
-      "updatedAt": "2026-06-19T16:00:26.916Z",
+      "updatedAt": "2026-06-25T12:46:48.741Z",
       "stats": {
-        "zip": 23229505,
+        "zip": 23544023,
         "pages": {
           "assistant-inject.js": 885210,
           "assistant-inject.js.map": 948785,
           "background.html": 544,
-          "background.js": 4644292,
+          "background.js": 4644362,
           "background.js.map": 4679179,
           "blocking/blocked.html": 112898,
-          "blocking/blocked.js": 491251,
+          "blocking/blocked.js": 491321,
           "blocking/blocked.js.map": 483850,
           "blocking/safebrowsing.html": 120929,
           "blocking/safebrowsing.js": 374807,
@@ -28,18 +28,18 @@
           "devtools.js": 40487,
           "devtools.js.map": 48422,
           "filtering-log.html": 1156,
-          "filtering-log.js": 2785596,
+          "filtering-log.js": 2785666,
           "filtering-log.js.map": 2500392,
           "fullscreen-user-rules.html": 1301,
-          "fullscreen-user-rules.js": 714936,
-          "fullscreen-user-rules.js.map": 628451,
+          "fullscreen-user-rules.js": 702665,
+          "fullscreen-user-rules.js.map": 616868,
           "import-configuration.js": 140561,
           "import-configuration.js.map": 167966,
           "options.html": 1225,
-          "options.js": 2385702,
-          "options.js.map": 1974756,
+          "options.js": 2422375,
+          "options.js.map": 1998946,
           "popup.html": 548,
-          "popup.js": 2214642,
+          "popup.js": 2214712,
           "popup.js.map": 2123868,
           "post-install.html": 1157,
           "post-install.js": 309474,
@@ -72,21 +72,21 @@
           "xstate.js.map": 185796
         },
         "shared": {
-          "editor.js": 2016493,
-          "editor.js.map": 2212491
+          "editor.js": 2223209,
+          "editor.js.map": 2421884
         }
       }
     },
     "chrome-mv3": {
       "version": "5.4.3+7.build.20260514070052",
-      "updatedAt": "2026-06-19T16:00:26.926Z",
+      "updatedAt": "2026-06-25T12:46:48.751Z",
       "stats": {
-        "zip": 43295992,
+        "zip": 43655756,
         "pages": {
           "assistant-inject.js": 2202530,
-          "background.js": 28397534,
+          "background.js": 28397604,
           "blocking/blocked.html": 112898,
-          "blocking/blocked.js": 1199422,
+          "blocking/blocked.js": 1199492,
           "content-script-end.js": 196911,
           "content-script-start.js": 1748720,
           "devtools-elements-sidebar.html": 3220,
@@ -94,16 +94,16 @@
           "devtools.html": 417,
           "devtools.js": 107399,
           "filtering-log.html": 1156,
-          "filtering-log.js": 6380911,
+          "filtering-log.js": 6380981,
           "fullscreen-user-rules.html": 1301,
-          "fullscreen-user-rules.js": 1651486,
+          "fullscreen-user-rules.js": 1621259,
           "gpc.js": 13371,
           "hide-document-referrer.js": 13548,
           "import-configuration.js": 376789,
           "options.html": 1225,
-          "options.js": 5483909,
+          "options.js": 5562330,
           "popup.html": 548,
-          "popup.js": 5250427,
+          "popup.js": 5250497,
           "post-install.html": 1157,
           "post-install.js": 810242,
           "subscribe.js": 392728,
@@ -122,23 +122,23 @@
           "xstate.js": 411254
         },
         "shared": {
-          "editor.js": 5072509
+          "editor.js": 5620953
         }
       }
     },
     "firefox-amo": {
       "version": "5.4.3+7.build.20260514070052",
-      "updatedAt": "2026-06-19T16:00:26.934Z",
+      "updatedAt": "2026-06-25T12:46:48.758Z",
       "stats": {
-        "zip": 23305017,
+        "zip": 23619535,
         "pages": {
           "assistant-inject.js": 885210,
           "assistant-inject.js.map": 948785,
           "background.html": 544,
-          "background.js": 4644530,
+          "background.js": 4644600,
           "background.js.map": 4679195,
           "blocking/blocked.html": 112898,
-          "blocking/blocked.js": 491251,
+          "blocking/blocked.js": 491321,
           "blocking/blocked.js.map": 483850,
           "blocking/safebrowsing.html": 120929,
           "blocking/safebrowsing.js": 374807,
@@ -148,18 +148,18 @@
           "content-script-start.js": 683321,
           "content-script-start.js.map": 756393,
           "filtering-log.html": 1156,
-          "filtering-log.js": 2785596,
+          "filtering-log.js": 2785666,
           "filtering-log.js.map": 2500392,
           "fullscreen-user-rules.html": 1301,
-          "fullscreen-user-rules.js": 714936,
-          "fullscreen-user-rules.js.map": 628451,
+          "fullscreen-user-rules.js": 702665,
+          "fullscreen-user-rules.js.map": 616868,
           "import-configuration.js": 140561,
           "import-configuration.js.map": 167966,
           "options.html": 1225,
-          "options.js": 2385702,
-          "options.js.map": 1974756,
+          "options.js": 2422375,
+          "options.js.map": 1998946,
           "popup.html": 548,
-          "popup.js": 2214642,
+          "popup.js": 2214712,
           "popup.js.map": 2123868,
           "post-install.html": 1157,
           "post-install.js": 309474,
@@ -192,25 +192,25 @@
           "xstate.js.map": 185796
         },
         "shared": {
-          "editor.js": 2016493,
-          "editor.js.map": 2212491
+          "editor.js": 2223209,
+          "editor.js.map": 2421884
         },
-        "raw": 100002676
+        "raw": 100929450
       }
     },
     "firefox-standalone": {
       "version": "5.4.3+7.build.20260514070052",
-      "updatedAt": "2026-06-19T16:00:26.935Z",
+      "updatedAt": "2026-06-25T12:46:48.759Z",
       "stats": {
-        "zip": 23305190,
+        "zip": 23619708,
         "pages": {
           "assistant-inject.js": 885210,
           "assistant-inject.js.map": 948785,
           "background.html": 544,
-          "background.js": 4644292,
+          "background.js": 4644362,
           "background.js.map": 4679179,
           "blocking/blocked.html": 112898,
-          "blocking/blocked.js": 491251,
+          "blocking/blocked.js": 491321,
           "blocking/blocked.js.map": 483850,
           "blocking/safebrowsing.html": 120929,
           "blocking/safebrowsing.js": 374807,
@@ -220,18 +220,18 @@
           "content-script-start.js": 683321,
           "content-script-start.js.map": 756393,
           "filtering-log.html": 1156,
-          "filtering-log.js": 2785596,
+          "filtering-log.js": 2785666,
           "filtering-log.js.map": 2500392,
           "fullscreen-user-rules.html": 1301,
-          "fullscreen-user-rules.js": 714936,
-          "fullscreen-user-rules.js.map": 628451,
+          "fullscreen-user-rules.js": 702665,
+          "fullscreen-user-rules.js.map": 616868,
           "import-configuration.js": 140561,
           "import-configuration.js.map": 167966,
           "options.html": 1225,
-          "options.js": 2385702,
-          "options.js.map": 1974756,
+          "options.js": 2422375,
+          "options.js.map": 1998946,
           "popup.html": 548,
-          "popup.js": 2214642,
+          "popup.js": 2214712,
           "popup.js.map": 2123868,
           "post-install.html": 1157,
           "post-install.js": 309474,
@@ -264,24 +264,24 @@
           "xstate.js.map": 185796
         },
         "shared": {
-          "editor.js": 2016493,
-          "editor.js.map": 2212491
+          "editor.js": 2223209,
+          "editor.js.map": 2421884
         }
       }
     },
     "opera": {
       "version": "5.4.3+7.build.20260514070052",
-      "updatedAt": "2026-06-19T16:00:26.936Z",
+      "updatedAt": "2026-06-25T12:46:48.761Z",
       "stats": {
-        "zip": 23243545,
+        "zip": 23558063,
         "pages": {
           "assistant-inject.js": 885210,
           "assistant-inject.js.map": 948785,
           "background.html": 544,
-          "background.js": 4644292,
+          "background.js": 4644362,
           "background.js.map": 4679179,
           "blocking/blocked.html": 112898,
-          "blocking/blocked.js": 491251,
+          "blocking/blocked.js": 491321,
           "blocking/blocked.js.map": 483850,
           "blocking/safebrowsing.html": 120929,
           "blocking/safebrowsing.js": 374807,
@@ -297,18 +297,18 @@
           "devtools.js": 40487,
           "devtools.js.map": 48422,
           "filtering-log.html": 1156,
-          "filtering-log.js": 2785596,
+          "filtering-log.js": 2785666,
           "filtering-log.js.map": 2500392,
           "fullscreen-user-rules.html": 1301,
-          "fullscreen-user-rules.js": 714936,
-          "fullscreen-user-rules.js.map": 628451,
+          "fullscreen-user-rules.js": 702665,
+          "fullscreen-user-rules.js.map": 616868,
           "import-configuration.js": 140561,
           "import-configuration.js.map": 167966,
           "options.html": 1225,
-          "options.js": 2385702,
-          "options.js.map": 1974756,
+          "options.js": 2422375,
+          "options.js.map": 1998946,
           "popup.html": 548,
-          "popup.js": 2214642,
+          "popup.js": 2214712,
           "popup.js.map": 2123868,
           "post-install.html": 1157,
           "post-install.js": 309474,
@@ -341,24 +341,24 @@
           "xstate.js.map": 185796
         },
         "shared": {
-          "editor.js": 2016493,
-          "editor.js.map": 2212491
+          "editor.js": 2223209,
+          "editor.js.map": 2421884
         }
       }
     },
     "edge": {
       "version": "5.4.3+7.build.20260514070052",
-      "updatedAt": "2026-06-19T16:00:26.938Z",
+      "updatedAt": "2026-06-25T12:46:48.763Z",
       "stats": {
-        "zip": 23285714,
+        "zip": 23600232,
         "pages": {
           "assistant-inject.js": 885210,
           "assistant-inject.js.map": 948785,
           "background.html": 544,
-          "background.js": 4644292,
+          "background.js": 4644362,
           "background.js.map": 4679179,
           "blocking/blocked.html": 112898,
-          "blocking/blocked.js": 491251,
+          "blocking/blocked.js": 491321,
           "blocking/blocked.js.map": 483850,
           "blocking/safebrowsing.html": 120929,
           "blocking/safebrowsing.js": 374807,
@@ -374,18 +374,18 @@
           "devtools.js": 40487,
           "devtools.js.map": 48422,
           "filtering-log.html": 1156,
-          "filtering-log.js": 2785596,
+          "filtering-log.js": 2785666,
           "filtering-log.js.map": 2500392,
           "fullscreen-user-rules.html": 1301,
-          "fullscreen-user-rules.js": 714936,
-          "fullscreen-user-rules.js.map": 628451,
+          "fullscreen-user-rules.js": 702665,
+          "fullscreen-user-rules.js.map": 616868,
           "import-configuration.js": 140561,
           "import-configuration.js.map": 167966,
           "options.html": 1225,
-          "options.js": 2385702,
-          "options.js.map": 1974756,
+          "options.js": 2422375,
+          "options.js.map": 1998946,
           "popup.html": 548,
-          "popup.js": 2214642,
+          "popup.js": 2214712,
           "popup.js.map": 2123868,
           "post-install.html": 1157,
           "post-install.js": 309474,
@@ -418,21 +418,21 @@
           "xstate.js.map": 185796
         },
         "shared": {
-          "editor.js": 2016493,
-          "editor.js.map": 2212491
+          "editor.js": 2223209,
+          "editor.js.map": 2421884
         }
       }
     },
     "opera-mv3": {
       "version": "5.4.3+7.build.20260514070052",
-      "updatedAt": "2026-06-19T16:00:26.937Z",
+      "updatedAt": "2026-06-25T12:46:48.762Z",
       "stats": {
-        "zip": 43292123,
+        "zip": 43651887,
         "pages": {
           "assistant-inject.js": 2202530,
-          "background.js": 28397534,
+          "background.js": 28397604,
           "blocking/blocked.html": 112898,
-          "blocking/blocked.js": 1199422,
+          "blocking/blocked.js": 1199492,
           "content-script-end.js": 196911,
           "content-script-start.js": 1748720,
           "devtools-elements-sidebar.html": 3220,
@@ -440,16 +440,16 @@
           "devtools.html": 417,
           "devtools.js": 107399,
           "filtering-log.html": 1156,
-          "filtering-log.js": 6380911,
+          "filtering-log.js": 6380981,
           "fullscreen-user-rules.html": 1301,
-          "fullscreen-user-rules.js": 1651486,
+          "fullscreen-user-rules.js": 1621259,
           "gpc.js": 13371,
           "hide-document-referrer.js": 13548,
           "import-configuration.js": 376789,
           "options.html": 1225,
-          "options.js": 5483909,
+          "options.js": 5562330,
           "popup.html": 548,
-          "popup.js": 5250427,
+          "popup.js": 5250497,
           "post-install.html": 1157,
           "post-install.js": 810242,
           "subscribe.js": 392728,
@@ -468,7 +468,7 @@
           "xstate.js": 411254
         },
         "shared": {
-          "editor.js": 5072509
+          "editor.js": 5620953
         }
       }
     }
@@ -476,15 +476,15 @@
   "beta": {
     "chrome": {
       "version": "5.4.3+7.build.20260514070052",
-      "updatedAt": "2026-06-19T16:00:29.713Z",
+      "updatedAt": "2026-06-25T12:46:55.253Z",
       "stats": {
-        "zip": 17914481,
+        "zip": 18151626,
         "pages": {
           "assistant-inject.js": 851570,
           "background.html": 534,
-          "background.js": 4050105,
+          "background.js": 4050175,
           "blocking/blocked.html": 112423,
-          "blocking/blocked.js": 453959,
+          "blocking/blocked.js": 454029,
           "blocking/safebrowsing.html": 120667,
           "blocking/safebrowsing.js": 338833,
           "content-script-end.js": 60246,
@@ -494,14 +494,14 @@
           "devtools.html": 385,
           "devtools.js": 40112,
           "filtering-log.html": 1038,
-          "filtering-log.js": 2075488,
+          "filtering-log.js": 2075558,
           "fullscreen-user-rules.html": 1262,
-          "fullscreen-user-rules.js": 524496,
+          "fullscreen-user-rules.js": 516211,
           "import-configuration.js": 115146,
           "options.html": 1107,
-          "options.js": 1697806,
+          "options.js": 1724184,
           "popup.html": 514,
-          "popup.js": 1792235,
+          "popup.js": 1792305,
           "post-install.html": 1075,
           "post-install.js": 262111,
           "subscribe.js": 120147,
@@ -520,20 +520,20 @@
           "xstate.js": 151256
         },
         "shared": {
-          "editor.js": 1857861
+          "editor.js": 2045940
         }
       }
     },
     "chrome-mv3": {
       "version": "5.4.3+7.build.20260514070052",
-      "updatedAt": "2026-06-19T16:00:29.723Z",
+      "updatedAt": "2026-06-25T12:46:55.263Z",
       "stats": {
-        "zip": 32034341,
+        "zip": 32271504,
         "pages": {
           "assistant-inject.js": 851570,
-          "background.js": 10169673,
+          "background.js": 10169743,
           "blocking/blocked.html": 112423,
-          "blocking/blocked.js": 451312,
+          "blocking/blocked.js": 451382,
           "content-script-end.js": 60246,
           "content-script-start.js": 602956,
           "devtools-elements-sidebar.html": 3167,
@@ -541,16 +541,16 @@
           "devtools.html": 385,
           "devtools.js": 40112,
           "filtering-log.html": 1038,
-          "filtering-log.js": 2089954,
+          "filtering-log.js": 2090024,
           "fullscreen-user-rules.html": 1262,
-          "fullscreen-user-rules.js": 540707,
+          "fullscreen-user-rules.js": 532422,
           "gpc.js": 4414,
           "hide-document-referrer.js": 4460,
           "import-configuration.js": 115146,
           "options.html": 1107,
-          "options.js": 1754620,
+          "options.js": 1780998,
           "popup.html": 514,
-          "popup.js": 1803905,
+          "popup.js": 1803975,
           "post-install.html": 1075,
           "post-install.js": 262761,
           "subscribe.js": 120147,
@@ -569,34 +569,34 @@
           "xstate.js": 151256
         },
         "shared": {
-          "editor.js": 1857177
+          "editor.js": 2045256
         }
       }
     },
     "firefox-amo": {
       "version": "5.4.3+7.build.20260514070052",
-      "updatedAt": "2026-06-19T16:00:29.730Z",
+      "updatedAt": "2026-06-25T12:46:55.269Z",
       "stats": {
-        "zip": 18045086,
+        "zip": 18282232,
         "pages": {
           "assistant-inject.js": 851570,
           "background.html": 534,
-          "background.js": 4050259,
+          "background.js": 4050329,
           "blocking/blocked.html": 112423,
-          "blocking/blocked.js": 453959,
+          "blocking/blocked.js": 454029,
           "blocking/safebrowsing.html": 120667,
           "blocking/safebrowsing.js": 338833,
           "content-script-end.js": 2027,
           "content-script-start.js": 607094,
           "filtering-log.html": 1038,
-          "filtering-log.js": 2075488,
+          "filtering-log.js": 2075558,
           "fullscreen-user-rules.html": 1262,
-          "fullscreen-user-rules.js": 524496,
+          "fullscreen-user-rules.js": 516211,
           "import-configuration.js": 115146,
           "options.html": 1107,
-          "options.js": 1697806,
+          "options.js": 1724184,
           "popup.html": 514,
-          "popup.js": 1792235,
+          "popup.js": 1792305,
           "post-install.html": 1075,
           "post-install.js": 262111,
           "subscribe.js": 120147,
@@ -615,35 +615,35 @@
           "xstate.js": 151256
         },
         "shared": {
-          "editor.js": 1857861
+          "editor.js": 2045940
         },
-        "raw": 69038134
+        "raw": 69717892
       }
     },
     "firefox-standalone": {
       "version": "5.4.3+7.build.20260514070052",
-      "updatedAt": "2026-06-19T16:00:29.731Z",
+      "updatedAt": "2026-06-25T12:46:55.271Z",
       "stats": {
-        "zip": 18045312,
+        "zip": 18282457,
         "pages": {
           "assistant-inject.js": 851570,
           "background.html": 534,
-          "background.js": 4050105,
+          "background.js": 4050175,
           "blocking/blocked.html": 112423,
-          "blocking/blocked.js": 453959,
+          "blocking/blocked.js": 454029,
           "blocking/safebrowsing.html": 120667,
           "blocking/safebrowsing.js": 338833,
           "content-script-end.js": 2027,
           "content-script-start.js": 607094,
           "filtering-log.html": 1038,
-          "filtering-log.js": 2075488,
+          "filtering-log.js": 2075558,
           "fullscreen-user-rules.html": 1262,
-          "fullscreen-user-rules.js": 524496,
+          "fullscreen-user-rules.js": 516211,
           "import-configuration.js": 115146,
           "options.html": 1107,
-          "options.js": 1697806,
+          "options.js": 1724184,
           "popup.html": 514,
-          "popup.js": 1792235,
+          "popup.js": 1792305,
           "post-install.html": 1075,
           "post-install.js": 262111,
           "subscribe.js": 120147,
@@ -662,21 +662,21 @@
           "xstate.js": 151256
         },
         "shared": {
-          "editor.js": 1857861
+          "editor.js": 2045940
         }
       }
     },
     "opera": {
       "version": "5.4.3+7.build.20260514070052",
-      "updatedAt": "2026-06-19T16:00:29.733Z",
+      "updatedAt": "2026-06-25T12:46:55.272Z",
       "stats": {
-        "zip": 17928521,
+        "zip": 18165666,
         "pages": {
           "assistant-inject.js": 851570,
           "background.html": 534,
-          "background.js": 4050105,
+          "background.js": 4050175,
           "blocking/blocked.html": 112423,
-          "blocking/blocked.js": 453959,
+          "blocking/blocked.js": 454029,
           "blocking/safebrowsing.html": 120667,
           "blocking/safebrowsing.js": 338833,
           "content-script-end.js": 60246,
@@ -686,14 +686,14 @@
           "devtools.html": 385,
           "devtools.js": 40112,
           "filtering-log.html": 1038,
-          "filtering-log.js": 2075488,
+          "filtering-log.js": 2075558,
           "fullscreen-user-rules.html": 1262,
-          "fullscreen-user-rules.js": 524496,
+          "fullscreen-user-rules.js": 516211,
           "import-configuration.js": 115146,
           "options.html": 1107,
-          "options.js": 1697806,
+          "options.js": 1724184,
           "popup.html": 514,
-          "popup.js": 1792235,
+          "popup.js": 1792305,
           "post-install.html": 1075,
           "post-install.js": 262111,
           "subscribe.js": 120147,
@@ -712,21 +712,21 @@
           "xstate.js": 151256
         },
         "shared": {
-          "editor.js": 1857861
+          "editor.js": 2045940
         }
       }
     },
     "edge": {
       "version": "5.4.3+7.build.20260514070052",
-      "updatedAt": "2026-06-19T16:00:29.735Z",
+      "updatedAt": "2026-06-25T12:46:55.274Z",
       "stats": {
-        "zip": 17970690,
+        "zip": 18207835,
         "pages": {
           "assistant-inject.js": 851570,
           "background.html": 534,
-          "background.js": 4050105,
+          "background.js": 4050175,
           "blocking/blocked.html": 112423,
-          "blocking/blocked.js": 453959,
+          "blocking/blocked.js": 454029,
           "blocking/safebrowsing.html": 120667,
           "blocking/safebrowsing.js": 338833,
           "content-script-end.js": 60246,
@@ -736,14 +736,14 @@
           "devtools.html": 385,
           "devtools.js": 40112,
           "filtering-log.html": 1038,
-          "filtering-log.js": 2075488,
+          "filtering-log.js": 2075558,
           "fullscreen-user-rules.html": 1262,
-          "fullscreen-user-rules.js": 524496,
+          "fullscreen-user-rules.js": 516211,
           "import-configuration.js": 115146,
           "options.html": 1107,
-          "options.js": 1697806,
+          "options.js": 1724184,
           "popup.html": 514,
-          "popup.js": 1792235,
+          "popup.js": 1792305,
           "post-install.html": 1075,
           "post-install.js": 262111,
           "subscribe.js": 120147,
@@ -762,20 +762,20 @@
           "xstate.js": 151256
         },
         "shared": {
-          "editor.js": 1857861
+          "editor.js": 2045940
         }
       }
     },
     "opera-mv3": {
       "version": "5.4.3+7.build.20260514070052",
-      "updatedAt": "2026-06-19T16:00:29.734Z",
+      "updatedAt": "2026-06-25T12:46:55.273Z",
       "stats": {
-        "zip": 32030472,
+        "zip": 32267635,
         "pages": {
           "assistant-inject.js": 851570,
-          "background.js": 10169673,
+          "background.js": 10169743,
           "blocking/blocked.html": 112423,
-          "blocking/blocked.js": 451312,
+          "blocking/blocked.js": 451382,
           "content-script-end.js": 60246,
           "content-script-start.js": 602956,
           "devtools-elements-sidebar.html": 3167,
@@ -783,16 +783,16 @@
           "devtools.html": 385,
           "devtools.js": 40112,
           "filtering-log.html": 1038,
-          "filtering-log.js": 2089954,
+          "filtering-log.js": 2090024,
           "fullscreen-user-rules.html": 1262,
-          "fullscreen-user-rules.js": 540707,
+          "fullscreen-user-rules.js": 532422,
           "gpc.js": 4414,
           "hide-document-referrer.js": 4460,
           "import-configuration.js": 115146,
           "options.html": 1107,
-          "options.js": 1754620,
+          "options.js": 1780998,
           "popup.html": 514,
-          "popup.js": 1803905,
+          "popup.js": 1803975,
           "post-install.html": 1075,
           "post-install.js": 262761,
           "subscribe.js": 120147,
@@ -811,7 +811,7 @@
           "xstate.js": 151256
         },
         "shared": {
-          "editor.js": 1857177
+          "editor.js": 2045256
         }
       }
     }
@@ -819,15 +819,15 @@
   "release": {
     "chrome": {
       "version": "5.4.3+7.build.20260514070052",
-      "updatedAt": "2026-06-19T16:00:23.571Z",
+      "updatedAt": "2026-06-25T12:46:44.895Z",
       "stats": {
-        "zip": 17914120,
+        "zip": 18151268,
         "pages": {
           "assistant-inject.js": 851570,
           "background.html": 534,
-          "background.js": 4050083,
+          "background.js": 4050153,
           "blocking/blocked.html": 112423,
-          "blocking/blocked.js": 453959,
+          "blocking/blocked.js": 454029,
           "blocking/safebrowsing.html": 120667,
           "blocking/safebrowsing.js": 338833,
           "content-script-end.js": 60246,
@@ -837,14 +837,14 @@
           "devtools.html": 385,
           "devtools.js": 40112,
           "filtering-log.html": 1038,
-          "filtering-log.js": 2075488,
+          "filtering-log.js": 2075558,
           "fullscreen-user-rules.html": 1262,
-          "fullscreen-user-rules.js": 524496,
+          "fullscreen-user-rules.js": 516211,
           "import-configuration.js": 115146,
           "options.html": 1107,
-          "options.js": 1697806,
+          "options.js": 1724184,
           "popup.html": 514,
-          "popup.js": 1792235,
+          "popup.js": 1792305,
           "post-install.html": 1075,
           "post-install.js": 262111,
           "subscribe.js": 120147,
@@ -863,20 +863,20 @@
           "xstate.js": 151256
         },
         "shared": {
-          "editor.js": 1857861
+          "editor.js": 2045940
         }
       }
     },
     "chrome-mv3": {
       "version": "5.4.3+7.build.20260514070052",
-      "updatedAt": "2026-06-19T16:00:23.582Z",
+      "updatedAt": "2026-06-25T12:46:44.905Z",
       "stats": {
-        "zip": 32033964,
+        "zip": 32271128,
         "pages": {
           "assistant-inject.js": 851570,
-          "background.js": 10169653,
+          "background.js": 10169723,
           "blocking/blocked.html": 112423,
-          "blocking/blocked.js": 451312,
+          "blocking/blocked.js": 451382,
           "content-script-end.js": 60246,
           "content-script-start.js": 602956,
           "devtools-elements-sidebar.html": 3167,
@@ -884,16 +884,16 @@
           "devtools.html": 385,
           "devtools.js": 40112,
           "filtering-log.html": 1038,
-          "filtering-log.js": 2089954,
+          "filtering-log.js": 2090024,
           "fullscreen-user-rules.html": 1262,
-          "fullscreen-user-rules.js": 540707,
+          "fullscreen-user-rules.js": 532422,
           "gpc.js": 4414,
           "hide-document-referrer.js": 4460,
           "import-configuration.js": 115146,
           "options.html": 1107,
-          "options.js": 1754620,
+          "options.js": 1780998,
           "popup.html": 514,
-          "popup.js": 1803905,
+          "popup.js": 1803975,
           "post-install.html": 1075,
           "post-install.js": 262761,
           "subscribe.js": 120147,
@@ -912,34 +912,34 @@
           "xstate.js": 151256
         },
         "shared": {
-          "editor.js": 1857177
+          "editor.js": 2045256
         }
       }
     },
     "firefox-amo": {
       "version": "5.4.3+7.build.20260514070052",
-      "updatedAt": "2026-06-19T16:00:23.588Z",
+      "updatedAt": "2026-06-25T12:46:44.912Z",
       "stats": {
-        "zip": 18044705,
+        "zip": 18281851,
         "pages": {
           "assistant-inject.js": 851570,
           "background.html": 534,
-          "background.js": 4050237,
+          "background.js": 4050307,
           "blocking/blocked.html": 112423,
-          "blocking/blocked.js": 453959,
+          "blocking/blocked.js": 454029,
           "blocking/safebrowsing.html": 120667,
           "blocking/safebrowsing.js": 338833,
           "content-script-end.js": 2027,
           "content-script-start.js": 607094,
           "filtering-log.html": 1038,
-          "filtering-log.js": 2075488,
+          "filtering-log.js": 2075558,
           "fullscreen-user-rules.html": 1262,
-          "fullscreen-user-rules.js": 524496,
+          "fullscreen-user-rules.js": 516211,
           "import-configuration.js": 115146,
           "options.html": 1107,
-          "options.js": 1697806,
+          "options.js": 1724184,
           "popup.html": 514,
-          "popup.js": 1792235,
+          "popup.js": 1792305,
           "post-install.html": 1075,
           "post-install.js": 262111,
           "subscribe.js": 120147,
@@ -958,9 +958,9 @@
           "xstate.js": 151256
         },
         "shared": {
-          "editor.js": 1857861
+          "editor.js": 2045940
         },
-        "raw": 69037748
+        "raw": 69717506
       }
     },
     "firefox-standalone": {
@@ -1010,15 +1010,15 @@
     },
     "opera": {
       "version": "5.4.3+7.build.20260514070052",
-      "updatedAt": "2026-06-19T16:00:23.589Z",
+      "updatedAt": "2026-06-25T12:46:44.913Z",
       "stats": {
-        "zip": 17928160,
+        "zip": 18165308,
         "pages": {
           "assistant-inject.js": 851570,
           "background.html": 534,
-          "background.js": 4050083,
+          "background.js": 4050153,
           "blocking/blocked.html": 112423,
-          "blocking/blocked.js": 453959,
+          "blocking/blocked.js": 454029,
           "blocking/safebrowsing.html": 120667,
           "blocking/safebrowsing.js": 338833,
           "content-script-end.js": 60246,
@@ -1028,14 +1028,14 @@
           "devtools.html": 385,
           "devtools.js": 40112,
           "filtering-log.html": 1038,
-          "filtering-log.js": 2075488,
+          "filtering-log.js": 2075558,
           "fullscreen-user-rules.html": 1262,
-          "fullscreen-user-rules.js": 524496,
+          "fullscreen-user-rules.js": 516211,
           "import-configuration.js": 115146,
           "options.html": 1107,
-          "options.js": 1697806,
+          "options.js": 1724184,
           "popup.html": 514,
-          "popup.js": 1792235,
+          "popup.js": 1792305,
           "post-install.html": 1075,
           "post-install.js": 262111,
           "subscribe.js": 120147,
@@ -1054,21 +1054,21 @@
           "xstate.js": 151256
         },
         "shared": {
-          "editor.js": 1857861
+          "editor.js": 2045940
         }
       }
     },
     "edge": {
       "version": "5.4.3+7.build.20260514070052",
-      "updatedAt": "2026-06-19T16:00:23.591Z",
+      "updatedAt": "2026-06-25T12:46:44.915Z",
       "stats": {
-        "zip": 17970310,
+        "zip": 18207459,
         "pages": {
           "assistant-inject.js": 851570,
           "background.html": 534,
-          "background.js": 4050083,
+          "background.js": 4050153,
           "blocking/blocked.html": 112423,
-          "blocking/blocked.js": 453959,
+          "blocking/blocked.js": 454029,
           "blocking/safebrowsing.html": 120667,
           "blocking/safebrowsing.js": 338833,
           "content-script-end.js": 60246,
@@ -1078,14 +1078,14 @@
           "devtools.html": 385,
           "devtools.js": 40112,
           "filtering-log.html": 1038,
-          "filtering-log.js": 2075488,
+          "filtering-log.js": 2075558,
           "fullscreen-user-rules.html": 1262,
-          "fullscreen-user-rules.js": 524496,
+          "fullscreen-user-rules.js": 516211,
           "import-configuration.js": 115146,
           "options.html": 1107,
-          "options.js": 1697806,
+          "options.js": 1724184,
           "popup.html": 514,
-          "popup.js": 1792235,
+          "popup.js": 1792305,
           "post-install.html": 1075,
           "post-install.js": 262111,
           "subscribe.js": 120147,
@@ -1104,20 +1104,20 @@
           "xstate.js": 151256
         },
         "shared": {
-          "editor.js": 1857861
+          "editor.js": 2045940
         }
       }
     },
     "opera-mv3": {
       "version": "5.4.3+7.build.20260514070052",
-      "updatedAt": "2026-06-19T16:00:23.590Z",
+      "updatedAt": "2026-06-25T12:46:44.914Z",
       "stats": {
-        "zip": 32030095,
+        "zip": 32267259,
         "pages": {
           "assistant-inject.js": 851570,
-          "background.js": 10169653,
+          "background.js": 10169723,
           "blocking/blocked.html": 112423,
-          "blocking/blocked.js": 451312,
+          "blocking/blocked.js": 451382,
           "content-script-end.js": 60246,
           "content-script-start.js": 602956,
           "devtools-elements-sidebar.html": 3167,
@@ -1125,16 +1125,16 @@
           "devtools.html": 385,
           "devtools.js": 40112,
           "filtering-log.html": 1038,
-          "filtering-log.js": 2089954,
+          "filtering-log.js": 2090024,
           "fullscreen-user-rules.html": 1262,
-          "fullscreen-user-rules.js": 540707,
+          "fullscreen-user-rules.js": 532422,
           "gpc.js": 4414,
           "hide-document-referrer.js": 4460,
           "import-configuration.js": 115146,
           "options.html": 1107,
-          "options.js": 1754620,
+          "options.js": 1780998,
           "popup.html": 514,
-          "popup.js": 1803905,
+          "popup.js": 1803975,
           "post-install.html": 1075,
           "post-install.js": 262761,
           "subscribe.js": 120147,
@@ -1153,7 +1153,7 @@
           "xstate.js": 151256
         },
         "shared": {
-          "editor.js": 1857177
+          "editor.js": 2045256
         }
       }
     }

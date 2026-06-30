@@ -106,7 +106,8 @@ const getEnvPolicy = (env: BuildTargetEnv, browser: Browser) => {
     switch (browser) {
         case Browser.ChromeMv3:
         case Browser.OperaMv3:
-            return { content_security_policy: { extension_pages: "script-src 'self'; object-src 'self'" } };
+            // eslint-disable-next-line max-len
+            return { content_security_policy: { extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" } };
         default:
             return env === BuildTargetEnv.Dev
                 // eslint-disable-next-line max-len

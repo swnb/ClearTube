@@ -26,10 +26,7 @@ import React, {
 } from 'react';
 import { observer } from 'mobx-react';
 
-import { Range } from 'ace-builds';
 import cn from 'classnames';
-
-import { SimpleRegex } from '@adguard/tsurlfilter/es/simple-regex';
 
 import { Editor, EditorLeaveModal } from '../Editor';
 import { translator } from '../../../../common/translators/translator';
@@ -49,7 +46,7 @@ import { addMinDelayLoader } from '../helpers';
 import { FILE_WRONG_EXTENSION_CAUSE } from '../../constants';
 import { usePreventUnload } from '../../hooks/usePreventUnload';
 import { NotificationType } from '../../types';
-import { SavingFSMState, CURSOR_POSITION_AFTER_INSERT } from '../Editor/savingFSM';
+import { SavingFSMState } from '../Editor/savingFSM';
 import { SavingErrorMessage } from '../SavingButton';
 
 import { ToggleWrapButton } from './ToggleWrapButton';
@@ -153,8 +150,7 @@ export const UserRulesEditor = observer(({
             }
 
             if (editorRef.current) {
-                editorRef.current.editor.setValue(editorContent, CURSOR_POSITION_AFTER_INSERT);
-                editorRef.current.editor.session.getUndoManager().reset();
+                editorRef.current.setValue(editorContent);
             }
 
             if (resetInfoThatContentChanged) {
@@ -182,11 +178,11 @@ export const UserRulesEditor = observer(({
 
         if (!store.userRulesEditorContentChanged) {
             if (editorRef.current) {
-                editorRef.current.editor.setValue(userRules, CURSOR_POSITION_AFTER_INSERT);
+                editorRef.current.setValue(userRules);
 
                 const cursorPosition = store.getCursorPosition();
                 if (cursorPosition) {
-                    editorRef.current.editor.moveCursorTo(cursorPosition.row, cursorPosition.column);
+                    editorRef.current.setCursor(cursorPosition);
                     store.setCursorPosition(null);
                 }
             }
@@ -243,7 +239,7 @@ export const UserRulesEditor = observer(({
             const beforeUnloadListener = async () => {
                 if (store.userRulesEditorContentChanged) {
                     // send content to the storage only before switching editors
-                    const content = editorRef.current.editor.session.getValue();
+                    const content = editorRef.current.getValue();
                     await messenger.setEditorStorageContent(content);
                 }
             };
@@ -253,7 +249,7 @@ export const UserRulesEditor = observer(({
 
     // set initial wrap mode
     useEffect(() => {
-        editorRef.current.editor.session.setUseWrapMode(store.userRulesEditorWrapState);
+        editorRef.current?.setWrap(store.userRulesEditorWrapState);
     }, [store.userRulesEditorWrapState]);
 
     const isSaving = store.savingUserRulesState === SavingFSMState.Saving;
@@ -276,7 +272,7 @@ export const UserRulesEditor = observer(({
         if (isSaving) {
             return;
         }
-        store.setCursorPosition(editorRef.current.editor.getCursorPosition());
+        store.setCursorPosition(editorRef.current?.getCursor() ?? null);
 
         setShowLoader(true);
         try {
@@ -302,7 +298,7 @@ export const UserRulesEditor = observer(({
                 return;
             }
 
-            const oldRulesString = editorRef.current.editor.getValue();
+            const oldRulesString = editorRef.current.getValue();
             const oldRules = oldRulesString.split(NEWLINE_CHAR_UNIX);
 
             const newRules = trimmedNewRules.split(NEWLINE_CHAR_REGEX);
@@ -320,7 +316,7 @@ export const UserRulesEditor = observer(({
             const rulesUnionString = rulesUnion.join(NEWLINE_CHAR_UNIX).trim();
 
             if (oldRulesString !== rulesUnionString) {
-                editorRef.current.editor.setValue(rulesUnionString, CURSOR_POSITION_AFTER_INSERT);
+                editorRef.current.setValue(rulesUnionString);
 
                 await saveUserRules(rulesUnionString);
             }
@@ -363,7 +359,7 @@ export const UserRulesEditor = observer(({
             return;
         }
 
-        const value = editorRef.current.editor.getValue();
+        const value = editorRef.current.getValue();
         await saveUserRules(value);
     };
 
@@ -386,39 +382,6 @@ export const UserRulesEditor = observer(({
             firstNonDisabledButton.focus();
         }
     };
-
-    const shortcuts = [{
-        name: 'togglecomment',
-        bindKey: { win: 'Ctrl-/', mac: 'Command-/' },
-        exec: (editor) => {
-            const selection = editor.getSelection();
-            const ranges = selection.getAllRanges();
-
-            const rowsSelected = ranges
-                .map((range) => {
-                    const [start, end] = [range.start.row, range.end.row];
-                    return Array.from({ length: end - start + 1 }, (_, idx) => idx + start);
-                })
-                .flat();
-
-            const allRowsCommented = rowsSelected.every((row) => {
-                const rowLine = editor.session.getLine(row);
-                return rowLine.trim().startsWith(SimpleRegex.MASK_COMMENT);
-            });
-
-            rowsSelected.forEach((row) => {
-                const rawLine = editor.session.getLine(row);
-                // if all lines start with comment mark we remove it
-                if (allRowsCommented) {
-                    const lineWithRemovedComment = rawLine.replace(SimpleRegex.MASK_COMMENT, '');
-                    editor.session.replace(new Range(row, 0, row), lineWithRemovedComment);
-                    // otherwise we add it
-                } else {
-                    editor.session.insert({ row, column: 0 }, SimpleRegex.MASK_COMMENT);
-                }
-            });
-        },
-    }];
 
     const exportClickHandler = () => {
         exportData(ExportTypes.UserFilter);
@@ -446,11 +409,10 @@ export const UserRulesEditor = observer(({
         return () => setSidebarMenuOptions([]);
     }, [importClickHandler, store.userRulesExportAvailable, setSidebarMenuOptions]);
 
-    // We set wrap mode directly in order to avoid editor re-rendering
-    // Otherwise editor would remove all unsaved content
+    // Wrap mode is applied in-place via the `useEffect` above using CM6 compartment
+    // reconfiguration, so the editor is not destroyed and unsaved content is preserved.
     const toggleWrap = async () => {
         const toggledWrapMode = !store.userRulesEditorWrapState;
-        editorRef.current.editor.session.setUseWrapMode(toggledWrapMode);
         await store.toggleUserRulesEditorWrapMode(toggledWrapMode);
         await checkLimitations();
     };
@@ -466,7 +428,7 @@ export const UserRulesEditor = observer(({
     const openEditorFullscreen = async () => {
         // send dirty content to the storage only before switching editors
         if (store.userRulesEditorContentChanged) {
-            const content = editorRef.current.editor.session.getValue();
+            const content = editorRef.current.getValue();
             await messenger.setEditorStorageContent(content);
         }
 
@@ -476,7 +438,7 @@ export const UserRulesEditor = observer(({
     const closeEditorFullscreen = async () => {
         // send dirty content to the storage only before switching editors
         if (store.userRulesEditorContentChanged) {
-            const content = editorRef.current.editor.session.getValue();
+            const content = editorRef.current.getValue();
             await messenger.setEditorStorageContent(content);
         }
 
@@ -500,7 +462,6 @@ export const UserRulesEditor = observer(({
             <Editor
                 name="user-rules"
                 editorRef={editorRef}
-                shortcuts={shortcuts}
                 fullscreen={fullscreen}
                 shouldResetSize={shouldResetSize}
                 onChange={editorChangeHandler}

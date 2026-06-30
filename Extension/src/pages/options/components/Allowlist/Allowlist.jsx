@@ -46,7 +46,7 @@ import { exportData, ExportTypes } from '../../../common/utils/export';
 import { getFirstNonDisabledElement } from '../../../common/utils/dom';
 import { validateAllowlistEntries } from '../../../../common/utils/allowlist-domains';
 import { DynamicRulesLimitsWarning, ClipboardPermissionWarning } from '../Warnings';
-import { SavingFSMState, CURSOR_POSITION_AFTER_INSERT } from '../../../common/components/Editor/savingFSM';
+import { SavingFSMState } from '../../../common/components/Editor/savingFSM';
 import { SavingErrorMessage } from '../../../common/components/SavingButton';
 import { usePreventUnload } from '../../../common/hooks/usePreventUnload';
 import { UserAgent } from '../../../../common/user-agent';
@@ -95,8 +95,7 @@ const Allowlist = observer(() => {
 
             if (editorRef.current) {
                 // Get initial store content and set to the editor
-                editorRef.current.editor.setValue(settingsStore.allowlist, CURSOR_POSITION_AFTER_INSERT);
-                editorRef.current.editor.session.getUndoManager().reset();
+                editorRef.current.setValue(settingsStore.allowlist);
             }
 
             settingsStore.setAllowlistEditorContentChangedState(false);
@@ -113,7 +112,7 @@ const Allowlist = observer(() => {
         }
 
         if (editorRef.current) {
-            editorRef.current.editor.setValue(settingsStore.allowlist, CURSOR_POSITION_AFTER_INSERT);
+            editorRef.current.setValue(settingsStore.allowlist);
         }
         settingsStore.setAllowlistEditorContentChangedState(false);
 
@@ -213,7 +212,7 @@ const Allowlist = observer(() => {
         );
 
         if (settingsStore.allowlistEditorContentChanged) {
-            const value = editorRef.current.editor.getValue();
+            const value = editorRef.current.getValue();
 
             const { valid, invalidEntries } = validateAllowlistEntries(value);
 

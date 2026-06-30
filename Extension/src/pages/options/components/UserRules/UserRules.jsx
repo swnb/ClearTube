@@ -18,7 +18,12 @@
  * along with AdGuard Browser Extension. If not, see <http://www.gnu.org/licenses/>.
  */
 
-import React, { useContext, useEffect } from 'react';
+import React, {
+    useContext,
+    useCallback,
+    useEffect,
+    useState,
+} from 'react';
 import { observer } from 'mobx-react';
 
 import { useTelemetryPageViewEvent } from '../../../common/telemetry';
@@ -30,6 +35,8 @@ import { rootStore } from '../../stores/RootStore';
 import { messenger } from '../../../services/messenger';
 import { DynamicRulesLimitsWarning, ClipboardPermissionWarning } from '../Warnings';
 import { UserAgent } from '../../../../common/user-agent';
+import { SidebarMenuId } from '../../stores/UiStore';
+import { UserRulesEditor, UserRulesMenuKey } from '../../../common/components/UserRulesEditor';
 
 import { UserRulesSwitcher } from './UserRulesSwitcher';
 import { UserScriptsApiWarningForUserRules } from './UserScriptsApiWarningForUserRules';
@@ -37,10 +44,23 @@ import { UserRulesList } from './UserRulesList';
 
 import './styles.pcss';
 
+/**
+ * Maps UserRulesEditor menu option keys to sidebar menu IDs.
+ */
+const SIDEBAR_MENU_KEY_TO_ID = {
+    [UserRulesMenuKey.Import]: SidebarMenuId.ImportUserRules,
+    [UserRulesMenuKey.Export]: SidebarMenuId.ExportUserRules,
+};
+
+// FIXME: Implement the full functionality of switching between the list and editor views in AG-54947.
 const UserRules = observer(() => {
-    const { settingsStore, telemetryStore } = useContext(rootStore);
+    const { settingsStore, uiStore, telemetryStore } = useContext(rootStore);
 
     useTelemetryPageViewEvent(telemetryStore, TelemetryScreenName.UserRulesScreen);
+
+    // Toggles between the user rules list view and the editor view. Switching
+    // to the editor will be replaced by a full-featured switcher in AG-54947.
+    const [showEditor, setShowEditor] = useState(false);
 
     const handleGoToEditorClick = async () => {
         await messenger.openFullscreenUserRules();
@@ -60,16 +80,72 @@ const UserRules = observer(() => {
         updateLimits();
     }, [settingsStore, settingsStore.isFullscreenUserRulesEditorOpen]);
 
+    /**
+     * Wraps the editor's sidebar menu options with the correct IDs
+     * before passing them to uiStore.
+     */
+    const setSidebarMenuOptions = useCallback((options) => {
+        const optionsWithIds = options.map((option) => ({
+            id: SIDEBAR_MENU_KEY_TO_ID[option.key],
+            ...option,
+        }));
+        uiStore.setSidebarMenuOptions(optionsWithIds);
+    }, [uiStore]);
+
+    const switchLabel = showEditor
+        ? translator.getMessage('options_user_rules_switch_to_list')
+        : translator.getMessage('options_user_rules_switch_to_editor');
+
     const switchToEditorButton = (
         <button
             type="button"
             className="user-rules__switch-editor"
-            title={translator.getMessage('options_user_rules_switch_to_editor')}
-            aria-label={translator.getMessage('options_user_rules_switch_to_editor')}
+            title={switchLabel}
+            aria-label={switchLabel}
+            onClick={() => setShowEditor((prev) => !prev)}
         >
             <Icon id="#switch-editors" className="icon--24" aria-hidden="true" />
         </button>
     );
+
+    const fullscreenStub = () => (
+        <div className="editor__open">
+            <div className="editor__open-text">
+                <div className="editor__open-title">
+                    {translator.getMessage('options_user_rules_editor_stub_title')}
+                </div>
+                <div className="editor__open-subtitle">
+                    {translator.getMessage('options_user_rules_editor_stub_subtitle')}
+                </div>
+            </div>
+            <button
+                type="button"
+                className="button button--l button--green-bg actions__btn"
+                onClick={handleGoToEditorClick}
+                title={translator.getMessage('options_user_rules_editor_stub_go_to_editor_button')}
+            >
+                {translator.getMessage('options_user_rules_editor_stub_go_to_editor_button')}
+            </button>
+        </div>
+    );
+
+    let mainContent;
+    if (settingsStore.isFullscreenUserRulesEditorOpen) {
+        mainContent = fullscreenStub();
+    } else if (showEditor) {
+        mainContent = (
+            <UserRulesEditor
+                setShowLoader={uiStore.setShowLoader}
+                addNotification={uiStore.addNotification}
+                updateSetting={settingsStore.updateSetting}
+                checkLimitations={settingsStore.checkLimitations}
+                sendTelemetryCustomEvent={telemetryStore.sendCustomEvent}
+                setSidebarMenuOptions={setSidebarMenuOptions}
+            />
+        );
+    } else {
+        mainContent = <UserRulesList disabled={!settingsStore.userFilterEnabled} />;
+    }
 
     return (
         <>
@@ -90,30 +166,7 @@ const UserRules = observer(() => {
             <DynamicRulesLimitsWarning />
             <UserScriptsApiWarningForUserRules />
             {UserAgent.isFirefoxMobile && <ClipboardPermissionWarning />}
-            {settingsStore.isFullscreenUserRulesEditorOpen
-                ? (
-                    <div className="editor__open">
-                        <div className="editor__open-text">
-                            <div className="editor__open-title">
-                                {translator.getMessage('options_user_rules_editor_stub_title')}
-                            </div>
-                            <div className="editor__open-subtitle">
-                                {translator.getMessage('options_user_rules_editor_stub_subtitle')}
-                            </div>
-                        </div>
-                        <button
-                            type="button"
-                            className="button button--l button--green-bg actions__btn"
-                            onClick={handleGoToEditorClick}
-                            title={translator.getMessage('options_user_rules_editor_stub_go_to_editor_button')}
-                        >
-                            {translator.getMessage('options_user_rules_editor_stub_go_to_editor_button')}
-                        </button>
-                    </div>
-                )
-                : (
-                    <UserRulesList disabled={!settingsStore.userFilterEnabled} />
-                )}
+            {mainContent}
         </>
     );
 });

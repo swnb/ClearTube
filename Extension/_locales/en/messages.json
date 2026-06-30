@@ -882,6 +882,9 @@
     "options_user_rules_switch_to_editor": {
         "message": "Switch to editor view"
     },
+    "options_user_rules_switch_to_list": {
+        "message": "Switch to list view"
+    },
     "options_userfilter_line_break": {
         "message": "Line break"
     },

@@ -101,7 +101,7 @@ class UiStore {
         this.sidebarMenuOptions = options;
     }
 
-    @action
+    @action.bound
     addNotification(params: NotificationParams) {
         const isNotificationAlreadyPresent = this.notifications
             .some((notification) => {

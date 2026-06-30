@@ -274,7 +274,7 @@ export abstract class SettingsStoreCommon {
      * No-op on MV2; overridden in SettingsStore-mv3.
      */
     /* eslint-disable class-methods-use-this */
-    @action
+    @action.bound
     async checkLimitations(): Promise<void> {
         // No-op. Overridden in MV3 subclass.
     }
