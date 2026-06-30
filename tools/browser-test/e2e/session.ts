@@ -68,12 +68,8 @@ const getE2EHeadlessMode = (): string => {
  *
  * @param entry E2E matrix entry.
  * @param extensionPath Unpacked extension path.
- * @param options Launch options.
- * @param options.cleanProfile If true (default), deletes the profile directory
- * before launching. Set to false to reuse a persistent profile.
- * @param options.config Configuration to inject into the extension. Pass null to
- * let the extension use its own configuration, or a Configuration object for a
- * custom config. Defaults to DEFAULT_EXTENSION_CONFIG.
+ * @param options.cleanProfile If false, reuse the persistent profile (default: true).
+ * @param options.config Configuration to inject, null to skip, or undefined for default.
  *
  * @returns E2E session.
  */

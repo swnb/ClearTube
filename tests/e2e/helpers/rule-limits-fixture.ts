@@ -49,24 +49,14 @@ const METADATA_RULESET_ID = 'ruleset_0';
  * Shape of a single generated DNR rule entry in an oversized ruleset.
  */
 type GeneratedDnrRule = DeclarativeRule & {
-    /**
-     * Metadata object required by the extension's ruleset JSON format.
-     * The first rule (id=1, the "dummy" metadata rule) carries
-     * filterContent / metadata / lazyMetadata that RuleSetsLoaderApi
-     * reads during syncRuleSetWithIdb. Other rules carry empty metadata.
-     */
+    /** Metadata required by the extension's ruleset JSON format. */
     metadata: Record<string, unknown>;
 };
 
 /**
  * Metadata for the first rule (id=1) in each oversized ruleset.
- *
- * RuleSetsLoaderApi.syncRuleSetWithIdb reads parsedRuleSet[0].metadata
- * and destructures { filterContent } from it. Without filterContent, the
- * sync throws “Cannot destructure property 'length' of 'original'”.
- * An empty string is sufficient — the oversized rulesets exist only to
- * inflate the rule count past Chrome's static-rule budget, not to provide
- * real filter content.
+ * RuleSetsLoaderApi reads filterContent from parsedRuleSet[0].metadata;
+ * without it, sync throws a destructure error.
  */
 const FIRST_RULE_METADATA: Record<string, unknown> = {
     filterContent: '',
@@ -88,9 +78,7 @@ const createRuleEntry = (i: number): GeneratedDnrRule => ({
         urlFilter: `test-rule-${i}.adguard.com`,
         resourceTypes: [ResourceType.XmlHttpRequest],
     },
-    // The first rule (id=1) is the "dummy" metadata rule that carries
-    // filterContent and ruleset-level metadata. All other rules carry
-    // empty metadata.
+    // First rule carries metadata; all others have empty metadata.
     metadata: i === 1 ? FIRST_RULE_METADATA : {},
 });
 
@@ -143,9 +131,6 @@ const replaceRulesetWithOversized = async (
 
 /**
  * Shape of a single entry in ruleset_0.json.
- *
- * Contains a dummy DNR rule and a metadata section with checksums
- * for all bundled rulesets.
  */
 interface MetadataRulesetEntry {
     id: number;
@@ -157,11 +142,9 @@ interface MetadataRulesetEntry {
 }
 
 /**
- * Updates checksums in ruleset_0.json to match the replaced oversized rulesets.
- *
- * `RuleSetsLoaderApi.syncRuleSetWithIdb` re-syncs a ruleset from disk only when
- * its checksum changes. Updating the checksum here forces a cache miss so
- * the oversized ruleset is loaded.
+ * Updates checksums in ruleset_0.json to match replaced oversized rulesets.
+ * Forces RuleSetsLoaderApi to reload the oversized rulesets (cache miss on
+ * checksum change).
  *
  * @param extensionDir Absolute path to the unpacked extension root.
  * @param checksums Map of ruleset name → new MD5 checksum.
@@ -207,9 +190,6 @@ const OVERSIZED_RULESET_NAMES = ['ruleset_2', 'ruleset_10'];
  * @param extensionPath Absolute path to the unpacked extension root.
  */
 export const applyOversizedRulesets = async (extensionPath: string): Promise<void> => {
-    // Temporary directory for generated oversized rulesets — lives next to the
-    // unpacked extension. Cleaned up in the finally block below; the parent
-    // tmp/e2e cleanup covers abnormal exits should anything go wrong.
     const tmpDir = path.join(extensionPath, '..', '.oversized-rulesets-tmp');
     await fs.mkdir(tmpDir, { recursive: true });
 

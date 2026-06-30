@@ -68,10 +68,6 @@ const CHROMIUM_MV2_FLAGS = [
 const CHROMIUM_WINDOW_ARGS = [
     '--window-position=-32000,-32000',
     '--window-size=1280,900',
-    // Force English locale so that i18n message selectors (e.g.
-    // button[title="Rule limits"]) are stable across different system locales.
-    '--lang=en',
-    '--accept-lang=en',
 ];
 
 const CHROMIUM_HEADLESS_ARG = '--headless=new';
@@ -138,11 +134,8 @@ export const isChromiumEngineStartedLog = (message: string): boolean => {
  *
  * @param entry E2E matrix entry.
  * @param extensionPath Unpacked extension path.
- * @param options Launch options; set cleanProfile to false to reuse the persistent
- * Chromium profile across launches (default: true — profile is deleted).
- * Set config to a Configuration object to inject a custom configuration,
- * or null to let the extension use its own configuration.
- * Defaults to DEFAULT_EXTENSION_CONFIG.
+ * @param options.cleanProfile If false, reuse the persistent profile (default: true).
+ * @param options.config Configuration to inject, null to skip, undefined for DEFAULT_EXTENSION_CONFIG.
  *
  * @returns Chromium E2E session.
  */
@@ -169,9 +162,6 @@ export const launchChromiumE2ESession = async (
         headless: false,
         args,
         executablePath,
-        // Force English locale so i18n message selectors are stable across
-        // different system locales.
-        locale: 'en-US',
     });
 
     let backgroundTarget: Page | Worker;
@@ -415,14 +405,10 @@ const waitForChromiumEngineStartedFromContext = (context: BrowserContext): Promi
 /**
  * Applies the browser-test TSWebExtension configuration.
  *
- * When config is null, the function only waits for the extension's configuration
- * hook to become available (ensuring the service worker is ready) but does NOT
- * inject a test configuration. This lets the extension use its own default
- * configuration — needed for tests that rely on real filter state.
+ * When config is null, only waits for the config hook (SW ready) without injecting.
  *
  * @param target Extension background target.
- * @param config Configuration to inject, null to skip injection, or undefined
- * for DEFAULT_EXTENSION_CONFIG.
+ * @param config Configuration to inject, null to skip, or undefined for default.
  *
  * @returns Nothing.
  */
