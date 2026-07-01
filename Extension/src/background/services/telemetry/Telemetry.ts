@@ -200,7 +200,7 @@ export class Telemetry {
      * @param event Event data (page view or custom event).
      */
     private static async sendEvent(event: TelemetryEventData): Promise<void> {
-        if (!Telemetry.isAnonymizedUsageDataAllowed()) {
+        if (!Telemetry.isAnonymizedUsageDataAllowed() || !Telemetry.isSessionStartSent) {
             return;
         }
 
@@ -259,7 +259,9 @@ export class Telemetry {
 
     /**
      * Sends a session_start request to request A/B experiment variant assignments.
-     * Fire-and-forget: errors are caught and logged; the extension continues normally.
+     * Sent at most once per process lifetime: after the first successful send,
+     * repeat calls are suppressed via {@link isSessionStartSent}.
+     * Errors are caught and logged; the extension continues normally.
      * Prevents concurrent calls to avoid duplicate requests.
      */
     private static async runSessionStart(): Promise<void> {
