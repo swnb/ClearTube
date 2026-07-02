@@ -885,6 +885,10 @@
     "options_user_rules_switch_to_list": {
         "message": "Switch to list view"
     },
+    "options_user_rules_highlight_loading": {
+        "message": "Highlighting rules\u2026",
+        "description": "Shown in the user rules list while syntax highlighting initializes."
+    },
     "options_userfilter_line_break": {
         "message": "Line break"
     },

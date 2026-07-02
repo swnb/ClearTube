@@ -32,6 +32,21 @@ import {
     filterGroups,
 } from '../../../../../../Extension/src/pages/options/components/UserRules/rule-parser';
 
+/**
+ * Mirrors the `displayText` computation in `parseLine`: strips the `!off`
+ * disabled marker or the leading comment marker (`!`/`#`) so tests build
+ * `ParsedRuleLine` fixtures the same way the parser does.
+ */
+const computeDisplayText = (text: string, isComment: boolean) => {
+    if (text.startsWith('!off')) {
+        return text.replace(/^!off\s*/, '');
+    }
+    if (isComment) {
+        return text.replace(/^[!#]\s*/, '');
+    }
+    return text;
+};
+
 describe('parseRuleLines', () => {
     it('returns no lines for empty or whitespace-only input', () => {
         expect(parseRuleLines('')).toHaveLength(0);
@@ -68,6 +83,58 @@ describe('parseRuleLines', () => {
         expect(lines[1]!.trimmedText).toBe('||example.org^');
     });
 
+    it('marks disabled (!off) rules as disabled', () => {
+        const input = ['!off ||example.org^', '! a normal comment', '||example.com^', '!offer special'].join('\n');
+        const lines = parseRuleLines(input);
+        // A disabled rule is a rule, not a comment, and the marker is stripped for display.
+        expect(lines[0]!.isDisabled).toBe(true);
+        expect(lines[0]!.isComment).toBe(false);
+        expect(lines[0]!.displayText).toBe('||example.org^');
+        expect(lines[1]!.isDisabled).toBe(false);
+        expect(lines[1]!.isComment).toBe(true);
+        expect(lines[2]!.isDisabled).toBe(false);
+        // `!offer` must not be treated as a disabled rule (boundary check).
+        expect(lines[3]!.isDisabled).toBe(false);
+        expect(lines[3]!.isComment).toBe(true);
+    });
+
+    it('recognizes a disabled rule even with whitespace after the `!`', () => {
+        const input = ['! off ||example.org^', '!  off ||example.com^'].join('\n');
+        const lines = parseRuleLines(input);
+        expect(lines[0]!.isDisabled).toBe(true);
+        expect(lines[0]!.isComment).toBe(false);
+        expect(lines[0]!.displayText).toBe('||example.org^');
+        expect(lines[1]!.isDisabled).toBe(true);
+        expect(lines[1]!.displayText).toBe('||example.com^');
+    });
+
+    it('strips the leading marker from comment display text', () => {
+        const lines = parseRuleLines(['! a regular comment', '#  a hosts comment'].join('\n'));
+        expect(lines[0]!.isComment).toBe(true);
+        expect(lines[0]!.displayText).toBe('a regular comment');
+        expect(lines[1]!.isComment).toBe(true);
+        expect(lines[1]!.displayText).toBe('a hosts comment');
+    });
+
+    it('treats a `#` line as a comment only when it is not a cosmetic rule', () => {
+        const input = [
+            '# this is a hosts-style comment',
+            'example.org##.banner',
+            '##.ad',
+            '#@#.ad',
+            '#%#//scriptlet("set-constant", "foo", "true")',
+        ].join('\n');
+        const lines = parseRuleLines(input);
+        // Hashmark comment.
+        expect(lines[0]!.isComment).toBe(true);
+        expect(lines[0]!.displayText).toBe('this is a hosts-style comment');
+        // Cosmetic rules must not be treated as comments.
+        expect(lines[1]!.isComment).toBe(false);
+        expect(lines[2]!.isComment).toBe(false);
+        expect(lines[3]!.isComment).toBe(false);
+        expect(lines[4]!.isComment).toBe(false);
+    });
+
     it('handles 1000 rules without error', () => {
         const rules = Array.from({ length: 1000 }, (_, i) => `||r-${i}.com^`).join('\n');
         expect(parseRuleLines(rules)).toHaveLength(1000);
@@ -91,14 +158,19 @@ describe('classifyRule', () => {
 });
 
 describe('groupLines', () => {
-    const makeLine = (text: string, lineIndex = 0, isComment = false) => ({
-        text,
-        trimmedText: text,
-        lowerTrimmedText: text.toLowerCase(),
-        isComment,
-        isBlank: false,
-        lineIndex,
-    });
+    const makeLine = (text: string, lineIndex = 0, isComment = false) => {
+        const displayText = computeDisplayText(text, isComment);
+        return {
+            text,
+            trimmedText: text,
+            displayText,
+            lowerDisplayText: displayText.toLowerCase(),
+            isComment,
+            isDisabled: text.startsWith('!off'),
+            isBlank: false,
+            lineIndex,
+        };
+    };
 
     it('groups consecutive comment lines into a single block', () => {
         const lines = [
@@ -130,6 +202,21 @@ describe('groupLines', () => {
         });
     });
 
+    it('splits a comment block around a disabled (!off) rule', () => {
+        const lines = [
+            makeLine('! header', 0, true),
+            makeLine('!off ||example.org^', 1),
+            makeLine('! footer', 2, true),
+        ];
+        const groups = groupLines(lines);
+        expect(groups).toHaveLength(3);
+        expect(groups[0]!.isComment).toBe(true);
+        expect(groups[1]!.isComment).toBe(false);
+        expect(groups[1]!.lines[0]!.isDisabled).toBe(true);
+        expect(groups[1]!.lines).toHaveLength(1);
+        expect(groups[2]!.isComment).toBe(true);
+    });
+
     it('splits comment blocks separated by rules', () => {
         const lines = [
             makeLine('! block 1', 0, true),
@@ -150,6 +237,19 @@ describe('groupLines', () => {
         expect(groupLines([])).toHaveLength(0);
     });
 
+    it('groups consecutive `!` and `#` comments into a single block', () => {
+        const lines = [
+            makeLine('! regular comment', 0, true),
+            makeLine('# hosts comment', 1, true),
+            makeLine('||example.org^', 2),
+        ];
+        const groups = groupLines(lines);
+        expect(groups).toHaveLength(2);
+        expect(groups[0]!.isComment).toBe(true);
+        expect(groups[0]!.lines).toHaveLength(2);
+        expect(groups[1]!.isComment).toBe(false);
+    });
+
     it('uses first comment line index as group lineIndex', () => {
         const lines = [
             makeLine('||a.com^', 5),
@@ -167,14 +267,19 @@ describe('filterGroups', () => {
         isComment: boolean,
         lineIndex = 0,
     ) => ({
-        lines: texts.map((t, i) => ({
-            text: t,
-            trimmedText: t,
-            lowerTrimmedText: t.toLowerCase(),
-            isComment,
-            isBlank: false,
-            lineIndex: lineIndex + i,
-        })),
+        lines: texts.map((t, i) => {
+            const displayText = computeDisplayText(t, isComment);
+            return {
+                text: t,
+                trimmedText: t,
+                displayText,
+                lowerDisplayText: displayText.toLowerCase(),
+                isComment,
+                isDisabled: t.startsWith('!off'),
+                isBlank: false,
+                lineIndex: lineIndex + i,
+            };
+        }),
         isComment,
         lineIndex,
     });
@@ -210,5 +315,25 @@ describe('filterGroups', () => {
     it('performs case-insensitive matching', () => {
         const groups = [makeGroup(['||EXAMPLE.com^'], false)];
         expect(filterGroups(groups, 'example')).toHaveLength(1);
+    });
+
+    it('does not match the stripped `!off` marker of a disabled rule', () => {
+        // The `!off` marker is hidden in the row, so a search for `off` must not
+        // match a disabled rule (otherwise the row shows no visible highlight).
+        const groups = [makeGroup(['!off ||example.org^'], false)];
+        expect(filterGroups(groups, 'off')).toHaveLength(0);
+        // The visible content is still searchable.
+        expect(filterGroups(groups, 'example')).toHaveLength(1);
+    });
+
+    it('does not match the stripped comment marker of a comment line', () => {
+        // The `!`/`#` markers are hidden in the row, so searching for them must
+        // not match comments that only contain the marker as matching text.
+        const regularComment = [makeGroup(['! comment'], true)];
+        const hostsComment = [makeGroup(['# comment'], true)];
+        expect(filterGroups(regularComment, '!')).toHaveLength(0);
+        expect(filterGroups(hostsComment, '#')).toHaveLength(0);
+        // The visible content is still searchable.
+        expect(filterGroups(regularComment, 'comment')).toHaveLength(1);
     });
 });

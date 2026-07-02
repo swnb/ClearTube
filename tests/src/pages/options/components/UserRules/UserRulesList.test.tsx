@@ -29,6 +29,7 @@ import {
 } from '@testing-library/react';
 import {
     afterEach,
+    beforeEach,
     describe,
     it,
     expect,
@@ -39,6 +40,15 @@ import { type DebouncedFunc } from 'lodash-es';
 import { UserRulesList } from '../../../../../../Extension/src/pages/options/components/UserRules/UserRulesList';
 
 const { getUserRulesEditorData } = vi.hoisted(() => ({ getUserRulesEditorData: vi.fn() }));
+
+const { useRuleHighlighter, HighlighterStatus } = vi.hoisted(() => ({
+    useRuleHighlighter: vi.fn(),
+    HighlighterStatus: {
+        Loading: 'loading',
+        Ready: 'ready',
+        Error: 'error',
+    } as const,
+}));
 
 vi.mock('../../../../../../Extension/src/pages/services/messenger', () => ({
     messenger: {
@@ -95,7 +105,17 @@ vi.mock('@tanstack/react-virtual', () => ({
     }),
 }));
 
+vi.mock(
+    '../../../../../../Extension/src/pages/options/components/UserRules/rule-highlighter',
+    () => ({ useRuleHighlighter, HighlighterStatus }),
+);
+
 describe('UserRulesList', () => {
+    beforeEach(() => {
+        // Default to the loading state; individual tests override as needed.
+        useRuleHighlighter.mockReturnValue({ renderer: null, status: HighlighterStatus.Loading });
+    });
+
     afterEach(() => {
         cleanup();
         vi.clearAllMocks();
@@ -131,7 +151,8 @@ describe('UserRulesList', () => {
             expect(screen.getByText('||a.com^')).toBeTruthy();
         });
         expect(screen.getByText('@@||b.com^')).toBeTruthy();
-        expect(screen.getByText('! c')).toBeTruthy();
+        // Comment marker (`!`) is stripped from the displayed text.
+        expect(screen.getByText('c')).toBeTruthy();
         expect(screen.queryByText('options_user_rules_empty_placeholder')).toBeNull();
     });
 
@@ -189,5 +210,60 @@ describe('UserRulesList', () => {
 
         expect(searchInput.value).toBe('');
         expect(screen.getByText('||other.com^')).toBeTruthy();
+    });
+
+    it('shows the highlighting loading indicator until the highlighter is ready', async () => {
+        useRuleHighlighter.mockReturnValue({ renderer: null, status: HighlighterStatus.Loading });
+        getUserRulesEditorData.mockResolvedValue({ userRules: '||example.org^' });
+        render(<UserRulesList />);
+
+        await waitFor(() => {
+            expect(screen.getByText('options_user_rules_highlight_loading')).toBeTruthy();
+        });
+    });
+
+    it('hides the loading indicator when the highlighter fails permanently', async () => {
+        // On permanent failure the status settles to Error, so the loading
+        // indicator must not stay visible forever (rows use the plain-text fallback).
+        useRuleHighlighter.mockReturnValue({ renderer: null, status: HighlighterStatus.Error });
+        getUserRulesEditorData.mockResolvedValue({ userRules: '||example.org^' });
+        render(<UserRulesList />);
+
+        await waitFor(() => {
+            expect(screen.getByText('||example.org^')).toBeTruthy();
+        });
+        expect(screen.queryByText('options_user_rules_highlight_loading')).toBeNull();
+    });
+
+    it('passes the highlighter to rows so rule text is syntax-highlighted', async () => {
+        const highlightHtml = vi.fn((rule: string) => `<span data-testid="tok">${rule}</span>`);
+        useRuleHighlighter.mockReturnValue({ renderer: highlightHtml, status: HighlighterStatus.Ready });
+        getUserRulesEditorData.mockResolvedValue({ userRules: '||example.org^' });
+        render(<UserRulesList />);
+
+        await waitFor(() => {
+            expect(screen.getByTestId('tok')).toBeTruthy();
+        });
+        // No search term active, so no search options are forwarded.
+        expect(highlightHtml).toHaveBeenCalledWith('||example.org^', undefined);
+        // Loading indicator should not be shown once the highlighter is ready.
+        expect(screen.queryByText('options_user_rules_highlight_loading')).toBeNull();
+    });
+
+    it('hides the highlighting loading indicator while a search term is active', async () => {
+        useRuleHighlighter.mockReturnValue({ renderer: null, status: HighlighterStatus.Loading });
+        getUserRulesEditorData.mockResolvedValue({ userRules: '||example.org^' });
+        render(<UserRulesList />);
+
+        await waitFor(() => {
+            expect(screen.getByText('options_user_rules_highlight_loading')).toBeTruthy();
+        });
+
+        const searchInput = screen.getByPlaceholderText('options_user_rules_search_placeholder');
+        fireEvent.change(searchInput, { target: { value: 'example' } });
+
+        await waitFor(() => {
+            expect(screen.queryByText('options_user_rules_highlight_loading')).toBeNull();
+        });
     });
 });

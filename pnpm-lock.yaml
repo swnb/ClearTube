@@ -18,8 +18,8 @@ importers:
         specifier: 2.0.0
         version: 2.0.0
       '@adguard/rules-editor':
-        specifier: 2.0.0-alpha.0
-        version: 2.0.0-alpha.0(@codemirror/commands@6.10.3)(@codemirror/language@6.12.3)(@codemirror/search@6.7.0)(@codemirror/state@6.6.0)(@codemirror/view@6.43.0)(@lezer/highlight@1.2.3)(vscode-oniguruma@2.0.1)
+        specifier: 2.0.0-alpha.1
+        version: 2.0.0-alpha.1(@codemirror/commands@6.10.3)(@codemirror/language@6.12.3)(@codemirror/search@6.7.0)(@codemirror/state@6.6.0)(@codemirror/view@6.43.0)(@lezer/highlight@1.2.3)(vscode-oniguruma@2.0.1)
       '@adguard/scriptlets':
         specifier: 2.4.2
         version: 2.4.2
@@ -164,7 +164,7 @@ importers:
     devDependencies:
       '@adguard/dnr-rulesets':
         specifier: ~4.2
-        version: 4.2.20260618170056
+        version: 4.2.20260701130111
       '@adguard/eslint-plugin-logger-context':
         specifier: 1.0.1
         version: 1.0.1
@@ -453,8 +453,8 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
-  '@adguard/dnr-rulesets@4.2.20260618170056':
-    resolution: {integrity: sha512-2Xhg2UKRgZcfFY0StG0jAZfVOjQ5hhMfC27KixU9+mVcDLiDEAAySp0nkLh+AVJTjfcMFCuSMFYdl1P+QQhvhQ==}
+  '@adguard/dnr-rulesets@4.2.20260701130111':
+    resolution: {integrity: sha512-q2FstR7lh4CTrBoFZJr8/CrZHI1Lq919GslXlcUIOFvSvsuhKn0+45DCtCD+x6bBgJHavFl2H4h5X5iy/C78Mw==}
     hasBin: true
 
   '@adguard/eslint-plugin-logger-context@1.0.1':
@@ -476,8 +476,8 @@ packages:
     resolution: {integrity: sha512-yMtEJfThxN9rEYm2Zg3X8jUKaPYq5wByc90JbMspSWJo7MXw664gTvLD7/wijl6y79VSuAs77bXUIgBXutMp7A==}
     engines: {node: '>=10'}
 
-  '@adguard/rules-editor@2.0.0-alpha.0':
-    resolution: {integrity: sha512-8lcN8YJWT3rIAhMWLPT34fy3Skw4cWDkpOQV6rd+4AO42ewTfadkdRuZpAUjfFh68Omz6mx5oyZ2t2AgKjjv2A==}
+  '@adguard/rules-editor@2.0.0-alpha.1':
+    resolution: {integrity: sha512-2Okb/8tRzYPGU1X/5EFm5+dJ5ToUhm+38O1+41Jd8CaFFqUx+pVTE53LApnAhx7YzQLCELdTPYIO01bFlXbshw==}
     engines: {node: '>=22', pnpm: '>=10.33.4 <11'}
     peerDependencies:
       '@codemirror/commands': ^6.10.3
@@ -4253,8 +4253,8 @@ packages:
     engines: {node: ^10 || ^12 || ^13.7 || ^14 || >=15.0.1}
     hasBin: true
 
-  nanoid@5.1.14:
-    resolution: {integrity: sha512-5c8l8kVzqpnDPaicbEop/fV0Q1w16FmbWtVhMqugTozAwYdlIQojWH5a/M7UfziFmGdQRrUdV+EPzc9Xng3VAQ==}
+  nanoid@5.1.15:
+    resolution: {integrity: sha512-kBg3RpGtIe+RpTbyXwoI6pk5yD7KUiI3sygUqgeBMRst42KmhB4RZC7eiO9Wa1HIpaCCtpE2DJ6OI4Wi5ebwFw==}
     engines: {node: ^18 || >=20}
     hasBin: true
 
@@ -6027,7 +6027,7 @@ snapshots:
       commander: 11.1.0
       crypto-js: 4.2.0
 
-  '@adguard/dnr-rulesets@4.2.20260618170056':
+  '@adguard/dnr-rulesets@4.2.20260701130111':
     dependencies:
       '@adguard/agtree': 4.1.1
       '@adguard/logger': 2.0.0
@@ -6058,7 +6058,7 @@ snapshots:
 
   '@adguard/re2-wasm@1.2.0': {}
 
-  '@adguard/rules-editor@2.0.0-alpha.0(@codemirror/commands@6.10.3)(@codemirror/language@6.12.3)(@codemirror/search@6.7.0)(@codemirror/state@6.6.0)(@codemirror/view@6.43.0)(@lezer/highlight@1.2.3)(vscode-oniguruma@2.0.1)':
+  '@adguard/rules-editor@2.0.0-alpha.1(@codemirror/commands@6.10.3)(@codemirror/language@6.12.3)(@codemirror/search@6.7.0)(@codemirror/state@6.6.0)(@codemirror/view@6.43.0)(@lezer/highlight@1.2.3)(vscode-oniguruma@2.0.1)':
     dependencies:
       '@codemirror/commands': 6.10.3
       '@codemirror/language': 6.12.3
@@ -6113,7 +6113,7 @@ snapshots:
       idb: 8.0.2
       lodash-es: 4.17.21
       lru-cache: 11.0.2
-      nanoid: 5.1.14
+      nanoid: 5.1.15
       superjson: 2.2.1
       tldts: 5.7.112
       tslib: 2.8.1
@@ -10110,7 +10110,7 @@ snapshots:
 
   nanoid@3.3.6: {}
 
-  nanoid@5.1.14: {}
+  nanoid@5.1.15: {}
 
   natural-compare@1.4.0: {}
 

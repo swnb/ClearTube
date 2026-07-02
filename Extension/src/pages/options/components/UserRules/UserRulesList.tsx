@@ -50,6 +50,7 @@ import {
     ROW_PADDING_PX,
 } from './rule-row-constants';
 import { RuleRow } from './RuleRow';
+import { HighlighterStatus, useRuleHighlighter } from './rule-highlighter';
 
 import styles from './UserRulesList.module.pcss';
 
@@ -76,6 +77,7 @@ export const UserRulesList: FC<{ disabled?: boolean; initialRules?: string }> = 
     const [userRules, setUserRules] = useState(initialRules ?? '');
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
+    const { renderer: highlightHtml, status: highlighterStatus } = useRuleHighlighter();
 
     // Stable debounced setter — intentionally lives for the component's
     // lifetime via empty deps to avoid re-creating the debounce timer on
@@ -230,7 +232,11 @@ export const UserRulesList: FC<{ disabled?: boolean; initialRules?: string }> = 
                                 // Per-item offset is computed by the virtualizer at runtime.
                                 style={{ transform: `translateY(${virtualItem.start}px)` }}
                             >
-                                <RuleRow group={group} searchTerm={searchTerm} />
+                                <RuleRow
+                                    group={group}
+                                    searchTerm={searchTerm}
+                                    highlightHtml={highlightHtml ?? undefined}
+                                />
                             </div>
                         );
                     })}
@@ -241,6 +247,13 @@ export const UserRulesList: FC<{ disabled?: boolean; initialRules?: string }> = 
 
     return (
         <div className={classNames(styles.container, disabled && styles.disabled)}>
+            {highlighterStatus === HighlighterStatus.Loading
+                && ruleGroups.length > 0
+                && searchTerm.trim().length === 0 && (
+                <div className={styles.highlightLoading} role="status">
+                    {translator.getMessage('options_user_rules_highlight_loading')}
+                </div>
+            )}
             <div className={styles.toolbar}>
                 <div className={styles.searchWrapper}>
                     <input

@@ -141,7 +141,7 @@
         "@adguard/agtree": "4.1.1",
         "@adguard/filters-downloader": "2.4.4",
         "@adguard/logger": "2.0.0",
-        "@adguard/rules-editor": "2.0.0-alpha.0",
+        "@adguard/rules-editor": "2.0.0-alpha.1",
         "@adguard/scriptlets": "2.4.2",
         "@adguard/text-encoding": "0.8.3",
         "@adguard/translate": "2.0.1",

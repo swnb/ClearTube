@@ -28,6 +28,8 @@ import {
     RuleIconType,
     classifyRule,
 } from './rule-parser';
+import { type RuleHtmlRenderer } from './rule-highlighter';
+import { stripCommentMarkerFromHtml } from './strip-comment-marker';
 
 import styles from './RuleRow.module.pcss';
 
@@ -54,6 +56,12 @@ interface RuleRowProps {
      * Search term for highlighting (optional).
      */
     searchTerm?: string;
+
+    /**
+     * Renders a rule line to colorized HTML, optionally highlighting a search
+     * term. When omitted the row falls back to plain search-match highlighting.
+     */
+    highlightHtml?: RuleHtmlRenderer;
 }
 
 /**
@@ -62,13 +70,63 @@ interface RuleRowProps {
  * Comment groups render a comment icon and all comment lines stacked vertically.
  * Rule groups render a non-functional checkbox, a rule-type icon, and the rule text.
  *
+ * Memoized: the virtualizer re-renders {@link UserRulesList} on every scroll
+ * range change, but each row's props (`group` from a memoized list, the
+ * singleton `highlightHtml`, and the keystroke-only `searchTerm`) are stable, so
+ * a shallow comparison skips the expensive WASM highlighting re-computation for
+ * unchanged rows.
+ *
  * @param props Component props.
  *
  * @returns React element representing the row.
  */
-export const RuleRow: React.FC<RuleRowProps> = ({ group, searchTerm = '' }) => {
+export const RuleRow = React.memo(({ group, searchTerm = '', highlightHtml }: RuleRowProps) => {
     const { isComment, lines } = group;
     const term = searchTerm.trim();
+
+    /**
+     * Renders a single line's text: colorized syntax HTML when a highlighter is
+     * available (the highlighter also wraps search-term matches while a search
+     * is active), otherwise plain search-match highlighting.
+     *
+     * @param htmlInput Text passed to the syntax highlighter. For comments this
+     * is the full text (including the marker) so it is tokenized correctly.
+     * @param plainText Text used for the plain search-highlight fallback (with
+     * the comment marker already stripped).
+     * @param stripMarker Whether to strip the leading comment marker from the
+     * highlighted HTML.
+     *
+     * @returns React content for the line.
+     */
+    const renderLineContent = (htmlInput: string, plainText: string, stripMarker: boolean) => {
+        if (highlightHtml) {
+            // The renderer (from @adguard/rules-editor) HTML-escapes the rule
+            // text and emits only <span class> markup, so this cannot inject
+            // executable HTML from rule content. When a search term is active it
+            // wraps matches itself, so matches spanning several syntax tokens are
+            // highlighted correctly.
+            const search = term.length > 0
+                ? { searchTerm: term, searchClassName: styles.highlight }
+                : undefined;
+            let html = highlightHtml(htmlInput, search);
+            if (stripMarker) {
+                html = stripCommentMarkerFromHtml(html);
+            }
+            return (
+                <span
+                    // eslint-disable-next-line react/no-danger
+                    dangerouslySetInnerHTML={{ __html: html }}
+                />
+            );
+        }
+        return (
+            <Highlight
+                text={plainText}
+                term={term}
+                highlightClassName={styles.highlight}
+            />
+        );
+    };
 
     if (isComment) {
         return (
@@ -82,11 +140,7 @@ export const RuleRow: React.FC<RuleRowProps> = ({ group, searchTerm = '' }) => {
                     <div className={styles.commentText}>
                         {lines.map((line) => (
                             <span key={line.lineIndex} className={styles.commentLine}>
-                                <Highlight
-                                    text={line.trimmedText}
-                                    term={term}
-                                    highlightClassName={styles.highlight}
-                                />
+                                {renderLineContent(line.trimmedText, line.displayText, true)}
                             </span>
                         ))}
                     </div>
@@ -100,16 +154,16 @@ export const RuleRow: React.FC<RuleRowProps> = ({ group, searchTerm = '' }) => {
     if (!ruleLine) {
         return null;
     }
-    const ruleIconType = classifyRule(ruleLine.trimmedText);
+    const ruleIconType = classifyRule(ruleLine.displayText);
 
     return (
         <div className={styles.row}>
             <div className={styles.rule}>
                 <input
                     type="checkbox"
-                    defaultChecked
+                    defaultChecked={!ruleLine.isDisabled}
                     className={styles.checkbox}
-                    aria-label={ruleLine.trimmedText}
+                    aria-label={ruleLine.displayText}
                 />
                 <Icon
                     id={RULE_ICON_ID[ruleIconType]}
@@ -117,13 +171,11 @@ export const RuleRow: React.FC<RuleRowProps> = ({ group, searchTerm = '' }) => {
                     aria-hidden="true"
                 />
                 <span className={styles.ruleText}>
-                    <Highlight
-                        text={ruleLine.trimmedText}
-                        term={term}
-                        highlightClassName={styles.highlight}
-                    />
+                    {renderLineContent(ruleLine.displayText, ruleLine.displayText, false)}
                 </span>
             </div>
         </div>
     );
-};
+});
+
+RuleRow.displayName = 'RuleRow';

@@ -18,6 +18,8 @@
  * along with AdGuard Browser Extension. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { CommentMarker, CosmeticRuleSeparatorUtils } from '@adguard/agtree';
+
 /**
  * Visual icon type for a rule list item.
  */
@@ -58,15 +60,35 @@ export interface ParsedRuleLine {
     trimmedText: string;
 
     /**
-     * Lowercased version of {@link trimmedText}, cached at parse time
-     * to avoid repeated allocations during case-insensitive filtering.
+     * Text shown in the row (and used for plain-text search highlighting).
+     * Equals {@link trimmedText} except for disabled rules and comments, where
+     * the leading marker (`!off`, `!` or `#`) is stripped so the content is
+     * shown without it. The syntax highlighter still receives the full
+     * {@link trimmedText} so it can color the marker correctly.
      */
-    lowerTrimmedText: string;
+    displayText: string;
 
     /**
-     * Whether the line starts with `!` (comment marker).
+     * Lowercased version of {@link displayText}, cached at parse time
+     * to avoid repeated allocations during case-insensitive filtering.
+     *
+     * Filtering is done on the displayed text (markers stripped) so that a
+     * search match always corresponds to visible, highlightable text in the
+     * row. Filtering on {@link trimmedText} would match hidden marker
+     * characters (`!`, `#`, `!off`) and show no visible highlight.
+     */
+    lowerDisplayText: string;
+
+    /**
+     * Whether the line is a comment (starts with `!`, or with `#` when it is
+     * not a cosmetic rule).
      */
     isComment: boolean;
+
+    /**
+     * Whether the line is a disabled rule (starts with the `!off` marker).
+     */
+    isDisabled: boolean;
 
     /**
      * Whether the line is empty or contains only whitespace.
@@ -105,9 +127,14 @@ export interface RuleLineGroup {
 }
 
 /**
- * Comment line marker prefix.
+ * Matches the marker of a disabled rule (a rule the user has turned off).
+ *
+ * Flexible by design: optional whitespace is allowed after `!`, so `!off`,
+ * `! off` and `!  off` are all recognized. The marker must be followed by
+ * whitespace or the end of the line so that comments such as `!offer ...` are
+ * not misdetected as disabled rules.
  */
-const COMMENT_MARKER = '!';
+const DISABLED_RULE_MARKER_RE = /^!\s*off(?=\s|$)/;
 
 /**
  * Exclusion (allowlist) rule marker prefix.
@@ -120,9 +147,30 @@ const EXCLUSION_MARKER = '@@';
 const SEPARATOR = '^';
 
 /**
- * Parses a single raw text line into a {@link ParsedRuleLine}.
+ * Determines whether a trimmed line is a comment.
  *
- * Note: This is very basic parsing and will be improved when syntax highlighting will be available.
+ * `!` always starts a comment. `#` starts a hosts-style comment only when it is
+ * not the marker of a cosmetic rule (e.g. `##.ad`, `#@#.ad`, `#%#...`), which is
+ * detected with AGTree's cosmetic rule separator finder.
+ *
+ * @param trimmedText Whitespace-trimmed line text.
+ *
+ * @returns `true` if the line is a comment.
+ */
+function isCommentLine(trimmedText: string): boolean {
+    if (trimmedText.startsWith(CommentMarker.Regular)) {
+        return true;
+    }
+
+    if (trimmedText.startsWith(CommentMarker.Hashmark)) {
+        return CosmeticRuleSeparatorUtils.find(trimmedText) === null;
+    }
+
+    return false;
+}
+
+/**
+ * Parses a single raw text line into a {@link ParsedRuleLine}.
  *
  * @param text Raw line content.
  * @param lineIndex 0-based position in the original text.
@@ -132,13 +180,29 @@ const SEPARATOR = '^';
 export function parseLine(text: string, lineIndex: number): ParsedRuleLine {
     const trimmedText = text.trim();
     const isBlank = trimmedText.length === 0;
-    const isComment = !isBlank && trimmedText.startsWith(COMMENT_MARKER);
+    const disabledMarkerMatch = isBlank ? null : trimmedText.match(DISABLED_RULE_MARKER_RE);
+    const isDisabled = disabledMarkerMatch !== null;
+    // A disabled rule starts with `!`, but it is a rule (not a comment): it is
+    // rendered as a rule row with an unchecked checkbox, and the marker is
+    // stripped from the displayed/highlighted text.
+    const isComment = !isBlank && !isDisabled && isCommentLine(trimmedText);
+
+    let displayText = trimmedText;
+    if (disabledMarkerMatch) {
+        displayText = trimmedText.slice(disabledMarkerMatch[0].length).trimStart();
+    } else if (isComment) {
+        // Strip the single-character comment marker (`!` or `#`) for plain-text
+        // display; the highlighter still receives the full text via trimmedText.
+        displayText = trimmedText.slice(1).trimStart();
+    }
 
     return {
         text,
         trimmedText,
-        lowerTrimmedText: trimmedText.toLowerCase(),
+        displayText,
+        lowerDisplayText: displayText.toLowerCase(),
         isComment,
+        isDisabled,
         isBlank,
         lineIndex,
     };
@@ -265,6 +329,6 @@ export function filterGroups(
     }
 
     return groups.filter((group) => group.lines.some(
-        (line) => line.lowerTrimmedText.includes(lowerSearch),
+        (line) => line.lowerDisplayText.includes(lowerSearch),
     ));
 }
