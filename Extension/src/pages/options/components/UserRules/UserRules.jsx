@@ -37,6 +37,10 @@ import { DynamicRulesLimitsWarning, ClipboardPermissionWarning } from '../Warnin
 import { UserAgent } from '../../../../common/user-agent';
 import { SidebarMenuId } from '../../stores/UiStore';
 import { UserRulesEditor, UserRulesMenuKey } from '../../../common/components/UserRulesEditor';
+import { userRulesEditorStore } from '../../../common/components/UserRulesEditor/UserRulesEditorStore';
+import { EditorLeaveModal } from '../../../common/components/Editor';
+import { SavingFSMState } from '../../../common/components/Editor/savingFSM';
+import { ViewMode } from '../../../common/components/UserRulesEditor/view-mode';
 
 import { UserRulesSwitcher } from './UserRulesSwitcher';
 import { UserScriptsApiWarningForUserRules } from './UserScriptsApiWarningForUserRules';
@@ -52,19 +56,84 @@ const SIDEBAR_MENU_KEY_TO_ID = {
     [UserRulesMenuKey.Export]: SidebarMenuId.ExportUserRules,
 };
 
-// FIXME: Implement the full functionality of switching between the list and editor views in AG-54947.
 const UserRules = observer(() => {
     const { settingsStore, uiStore, telemetryStore } = useContext(rootStore);
+    const editorStore = useContext(userRulesEditorStore);
 
     useTelemetryPageViewEvent(telemetryStore, TelemetryScreenName.UserRulesScreen);
 
-    // Toggles between the user rules list view and the editor view. Switching
-    // to the editor will be replaced by a full-featured switcher in AG-54947.
-    const [showEditor, setShowEditor] = useState(false);
+    const viewMode = settingsStore.userRulesViewMode;
+
+    /**
+     * Controls the "leave without saving?" confirmation modal shown when the
+     * user tries to switch from Edit to View with unsaved changes.
+     */
+    const [showLeaveModal, setShowLeaveModal] = useState(false);
+
+    const isSaving = editorStore.savingUserRulesState === SavingFSMState.Saving;
+    const isFullscreenOpen = settingsStore.isFullscreenUserRulesEditorOpen;
+    const isListView = viewMode === ViewMode.List;
+
+    const setViewMode = useCallback((mode) => {
+        settingsStore.setUserRulesViewMode(mode);
+    }, [settingsStore]);
 
     const handleGoToEditorClick = async () => {
         await messenger.openFullscreenUserRules();
     };
+
+    /**
+     * Toggles the User Rules section between View and Edit mode.
+     *
+     * View → Edit clears the editor storage first. This prevents stale
+     * content from a previously-closed fullscreen editor (whose beforeunload
+     * listener saved dirty content) from leaking into the options editor.
+     * By the time the user switches to Edit, the fullscreen window is already
+     * closed, so beforeunload has already run and can't re-save over the clear.
+     *
+     * Edit → View switches immediately when the editor content is clean. When
+     * there are unsaved changes, it shows the "leave without saving?"
+     * confirmation modal instead of auto-saving: confirming discards the
+     * changes and switches to View, cancelling stays in Edit.
+     */
+    const handleToggleViewMode = useCallback(() => {
+        if (viewMode === ViewMode.List) {
+            messenger.setEditorStorageContent(null);
+            setViewMode(ViewMode.Editor);
+            return;
+        }
+
+        // Edit -> View.
+        if (isFullscreenOpen || editorStore.userRulesEditorContentChanged) {
+            setShowLeaveModal(true);
+            return;
+        }
+
+        setViewMode(ViewMode.List);
+    }, [viewMode, setViewMode, editorStore, isFullscreenOpen]);
+
+    const handleLeaveConfirm = useCallback(() => {
+        // Discard unsaved changes and switch to the list.
+        // Note: we do NOT clear editor storage here because the fullscreen
+        // editor's beforeunload listener would re-save dirty content after
+        // our clear (beforeunload fires when the window actually closes).
+        // Instead, storage is cleared when the user next opens the editor
+        // (View → Edit in handleToggleViewMode), by which point beforeunload
+        // has already run.
+        if (isFullscreenOpen) {
+            // Close the fullscreen editor window. The port disconnect will
+            // fire FullscreenUserRulesEditorUpdated, which updates the
+            // options page stub state via the notifier.
+            messenger.closeFullscreenUserRules();
+        }
+        editorStore.setUserRulesEditorContentChangedState(false);
+        setShowLeaveModal(false);
+        setViewMode(ViewMode.List);
+    }, [editorStore, setViewMode, isFullscreenOpen]);
+
+    const handleLeaveCancel = useCallback(() => {
+        setShowLeaveModal(false);
+    }, []);
 
     const switchId = settingsStore.userFilterEnabledSettingId;
     const switchTitleId = `${switchId}-title`;
@@ -92,19 +161,25 @@ const UserRules = observer(() => {
         uiStore.setSidebarMenuOptions(optionsWithIds);
     }, [uiStore]);
 
-    const switchLabel = showEditor
-        ? translator.getMessage('options_user_rules_switch_to_list')
-        : translator.getMessage('options_user_rules_switch_to_editor');
+    const switchLabel = isListView
+        ? translator.getMessage('options_user_rules_switch_to_editor')
+        : translator.getMessage('options_user_rules_switch_to_list');
 
     const switchToEditorButton = (
         <button
             type="button"
             className="user-rules__switch-editor"
+            onClick={handleToggleViewMode}
+            disabled={isSaving}
             title={switchLabel}
             aria-label={switchLabel}
-            onClick={() => setShowEditor((prev) => !prev)}
+            aria-pressed={!isListView}
         >
-            <Icon id="#switch-editors" className="icon--24" aria-hidden="true" />
+            <Icon
+                id={isListView ? '#switch-to-editor' : '#switch-to-list-view'}
+                className="icon--24"
+                aria-hidden="true"
+            />
         </button>
     );
 
@@ -132,7 +207,9 @@ const UserRules = observer(() => {
     let mainContent;
     if (settingsStore.isFullscreenUserRulesEditorOpen) {
         mainContent = fullscreenStub();
-    } else if (showEditor) {
+    } else if (isListView) {
+        mainContent = <UserRulesList disabled={!settingsStore.userFilterEnabled} />;
+    } else {
         mainContent = (
             <UserRulesEditor
                 setShowLoader={uiStore.setShowLoader}
@@ -143,8 +220,6 @@ const UserRules = observer(() => {
                 setSidebarMenuOptions={setSidebarMenuOptions}
             />
         );
-    } else {
-        mainContent = <UserRulesList disabled={!settingsStore.userFilterEnabled} />;
     }
 
     return (
@@ -167,6 +242,13 @@ const UserRules = observer(() => {
             <UserScriptsApiWarningForUserRules />
             {UserAgent.isFirefoxMobile && <ClipboardPermissionWarning />}
             {mainContent}
+            <EditorLeaveModal
+                title={translator.getMessage('options_editor_leave_title')}
+                subtitle={translator.getMessage('options_userfilter_leave_subtitle')}
+                isOpen={showLeaveModal}
+                onConfirm={handleLeaveConfirm}
+                onCancel={handleLeaveCancel}
+            />
         </>
     );
 });

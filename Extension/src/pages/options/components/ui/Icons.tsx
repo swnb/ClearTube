@@ -110,9 +110,15 @@ export const Icons = () => {
                 <path fill="none" stroke="#7f7f7f" d="M12.497 11.596c.012.002 0-.191 0-.191M8.497 11.596c.012.002 0-.191 0-.191M16.497 11.596c.012.002 0-.191 0-.191" />
             </symbol>
 
-            <symbol id="switch-editors" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <symbol id="switch-to-editor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                 <path fill="none" stroke="#67b279" d="M4 20.5h15.983M10.777 16.435l-4.242-4.243 7.07-7.07a3 3 0 1 1 4.243 4.242z" />
                 <path fill="none" stroke="#67b279" d="m5.12 17.85 1.415-5.658 4.243 4.243zM16.79 9.01l-2.83-2.828" />
+            </symbol>
+
+            <symbol id="switch-to-list-view" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path stroke="#67b279" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="m3.666 3.667 2.667 2.666M6.334 3.667 3.667 6.333M10 5h11M10 12h11" />
+                <circle cx="5" cy="12" r="1" stroke="#67b279" strokeWidth="1.5" />
+                <path stroke="#67b279" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="m3.666 17.666 2.667 2.667M6.334 17.666l-2.667 2.667M10 19h6" />
             </symbol>
 
             <symbol id="plus" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">

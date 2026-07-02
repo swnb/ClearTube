@@ -58,6 +58,11 @@ import {
 } from '../../components/Filters/helpers';
 import { optionsStorage } from '../../options-storage';
 import { type AppearanceTheme } from '../../../../common/constants';
+import {
+    readViewMode,
+    writeViewMode,
+    type ViewModeValue,
+} from '../../../common/components/UserRulesEditor/view-mode';
 import { type RootStore } from '../RootStore';
 import { type default as UiStore } from '../UiStore';
 import { type TelemetryStore } from '../../../common/telemetry';
@@ -223,6 +228,12 @@ export abstract class SettingsStoreCommon {
 
     @observable
     fullscreenUserRulesEditorIsOpen = false;
+
+    /**
+     * Current presentation mode (list/editor) of the User Rules section.
+     */
+    @observable
+    userRulesViewMode: ViewModeValue = readViewMode();
 
     /**
      * Whether the General Settings promo A/B test B-variant is active (AG-52622).
@@ -965,6 +976,17 @@ export abstract class SettingsStoreCommon {
     @action
     setFullscreenUserRulesEditorState(isOpen: boolean): void {
         this.fullscreenUserRulesEditorIsOpen = isOpen;
+    }
+
+    /**
+     * Updates the User Rules view mode and persists it to localStorage.
+     *
+     * @param mode New view mode.
+     */
+    @action
+    setUserRulesViewMode(mode: ViewModeValue): void {
+        writeViewMode(mode);
+        this.userRulesViewMode = mode;
     }
 
     @computed

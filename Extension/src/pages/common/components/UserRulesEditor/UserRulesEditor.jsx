@@ -76,6 +76,9 @@ export const UserRulesMenuKey = {
  * @param {Function} props.checkLimitations Callback to check MV3 rule limitations.
  * @param {Function} props.sendTelemetryCustomEvent Callback to send a telemetry event.
  * @param {Function} [props.setSidebarMenuOptions] Optional callback to set sidebar menu (options page only).
+ * @param {React.ReactNode} [props.extraIcons] Optional extra icon buttons rendered in the
+ * editor's actions bar (before the fullscreen toggle), e.g. the fullscreen page's
+ * "switch to list" button.
  */
 export const UserRulesEditor = observer(({
     fullscreen,
@@ -85,6 +88,7 @@ export const UserRulesEditor = observer(({
     checkLimitations,
     sendTelemetryCustomEvent,
     setSidebarMenuOptions = null,
+    extraIcons = /** @type {React.ReactNode} */ (null),
 }) => {
     const store = useContext(userRulesEditorStore);
 
@@ -541,6 +545,7 @@ export const UserRulesEditor = observer(({
                 </div>
                 <div className="actions--grid actions--icons">
                     <ToggleWrapButton onClick={toggleWrap} />
+                    {extraIcons}
                     <ToggleFullscreenButton fullscreen={fullscreen} onClick={toggleFullscreen} />
                 </div>
             </div>
