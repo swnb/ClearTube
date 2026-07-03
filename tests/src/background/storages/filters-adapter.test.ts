@@ -29,7 +29,7 @@ import {
     vi,
 } from 'vitest';
 
-import { getRuleSetId, getRuleSetPath } from '@adguard/dnr-converter';
+import { getRulesetId, getRulesetPath } from '@adguard/dnr-converter';
 import { FiltersStorage as TsWebExtensionFiltersStorage } from '@adguard/tswebextension/filters-storage';
 import { FilterList } from '@adguard/tswebextension';
 
@@ -131,9 +131,9 @@ describe.skipIf(!__IS_MV3__)('FiltersStoragesAdapter (MV3)', () => {
             ...browser.runtime.getManifest(),
             declarative_net_request: {
                 rule_resources: staticFilterIds.map((id) => ({
-                    id: getRuleSetId(id),
+                    id: getRulesetId(id),
                     enabled: true,
-                    path: getRuleSetPath(id),
+                    path: getRulesetPath(id),
                 })),
             },
         });

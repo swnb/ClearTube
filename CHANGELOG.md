@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Aligned internal `RuleSet`/`ruleSet` identifiers to `Ruleset`/`ruleset` to match
+  the renamed linked libraries (`@adguard/dnr-converter`, `@adguard/tswebextension`).
 - User rules error reporting in MV3 now logs dynamic rule conversion errors.
 
 ### Fixed

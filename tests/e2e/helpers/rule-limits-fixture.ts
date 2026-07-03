@@ -26,7 +26,7 @@ import {
     type DeclarativeRule,
     ResourceType,
     RuleActionType,
-    getRuleSetPath,
+    getRulesetPath,
 } from '@adguard/dnr-converter';
 
 /**
@@ -55,7 +55,7 @@ type GeneratedDnrRule = DeclarativeRule & {
 
 /**
  * Metadata for the first rule (id=1) in each oversized ruleset.
- * RuleSetsLoaderApi reads filterContent from parsedRuleSet[0].metadata;
+ * RulesetsLoaderApi reads filterContent from parsedRuleset[0].metadata;
  * without it, sync throws a destructure error.
  */
 const FIRST_RULE_METADATA: Record<string, unknown> = {
@@ -124,7 +124,7 @@ const replaceRulesetWithOversized = async (
     oversizedRulesetPath: string,
 ): Promise<void> => {
     const declarativeDir = path.join(extensionDir, DECLARATIVE_DIR);
-    const destFile = getRuleSetPath(rulesetName, declarativeDir);
+    const destFile = getRulesetPath(rulesetName, declarativeDir);
 
     await fs.copyFile(oversizedRulesetPath, destFile);
 };
@@ -143,7 +143,7 @@ interface MetadataRulesetEntry {
 
 /**
  * Updates checksums in ruleset_0.json to match replaced oversized rulesets.
- * Forces RuleSetsLoaderApi to reload the oversized rulesets (cache miss on
+ * Forces RulesetsLoaderApi to reload the oversized rulesets (cache miss on
  * checksum change).
  *
  * @param extensionDir Absolute path to the unpacked extension root.
@@ -156,7 +156,7 @@ const updateRulesetZeroChecksums = async (
     checksums: Record<string, string>,
 ): Promise<void> => {
     const declarativeDir = path.join(extensionDir, DECLARATIVE_DIR);
-    const rulesetZeroPath = getRuleSetPath(METADATA_RULESET_ID, declarativeDir);
+    const rulesetZeroPath = getRulesetPath(METADATA_RULESET_ID, declarativeDir);
 
     const raw = await fs.readFile(rulesetZeroPath, 'utf-8');
     const parsed: MetadataRulesetEntry[] = JSON.parse(raw);

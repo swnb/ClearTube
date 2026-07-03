@@ -31,7 +31,7 @@ exec 2>&1
 #   TSURLFILTER_REF=""                 # skip cloning
 
 # Mirror of tsurlfilter PR #1811 (branch enhance/AG-53262).
-TSURLFILTER_REF="enhance/AG-53262"
+TSURLFILTER_REF="enhance/AG-53262-2"
 
 # Repository URL
 # This should be set as a Bamboo project variable: tsurlfilterRepoUrl

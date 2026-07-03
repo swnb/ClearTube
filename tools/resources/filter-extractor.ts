@@ -22,7 +22,7 @@ import { readFile } from 'fs/promises';
 import {
     METADATA_RULESET_ID,
     MetadataRuleset,
-    getRuleSetPath,
+    getRulesetPath,
 } from '@adguard/dnr-converter';
 
 /**
@@ -32,27 +32,27 @@ import {
  *
  * @returns A Promise that resolves to the metadata rule set.
  */
-export const readMetadataRuleSet = async (folder: string): Promise<MetadataRuleset> => {
-    const metadataRuleSetPath = getRuleSetPath(METADATA_RULESET_ID, folder);
-    const content = await readFile(metadataRuleSetPath, 'utf-8');
+export const readMetadataRuleset = async (folder: string): Promise<MetadataRuleset> => {
+    const metadataRulesetPath = getRulesetPath(METADATA_RULESET_ID, folder);
+    const content = await readFile(metadataRulesetPath, 'utf-8');
     return MetadataRuleset.deserialize(content);
 };
 
 /**
  * Extracts the original filter content from a rule set.
  *
- * @param ruleSetId The path to the rule set.
+ * @param rulesetId The path to the rule set.
  * @param folder The folder containing the rule set.
  *
  * @returns A Promise that resolves to the original filter content.
  */
 export const extractPreprocessedFilterContent = async (
-    ruleSetId: string,
+    rulesetId: string,
     folder: string,
 ): Promise<string> => {
-    const ruleSetPath = getRuleSetPath(ruleSetId, folder);
-    const rawRuleSetContent = await readFile(ruleSetPath, 'utf-8');
-    const ruleSetContent = JSON.parse(rawRuleSetContent);
+    const rulesetPath = getRulesetPath(rulesetId, folder);
+    const rawRulesetContent = await readFile(rulesetPath, 'utf-8');
+    const rulesetContent = JSON.parse(rawRulesetContent);
 
-    return ruleSetContent[0].metadata.filterContent;
+    return rulesetContent[0].metadata.filterContent;
 };
