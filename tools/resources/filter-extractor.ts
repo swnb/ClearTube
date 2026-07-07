@@ -26,11 +26,11 @@ import {
 } from '@adguard/dnr-converter';
 
 /**
- * Reads a metadata rule set from a folder.
+ * Reads a metadata ruleset from a folder.
  *
- * @param folder The folder to read the metadata rule set from.
+ * @param folder The folder to read the metadata ruleset from.
  *
- * @returns A Promise that resolves to the metadata rule set.
+ * @returns A Promise that resolves to the metadata ruleset.
  */
 export const readMetadataRuleset = async (folder: string): Promise<MetadataRuleset> => {
     const metadataRulesetPath = getRulesetPath(METADATA_RULESET_ID, folder);
@@ -39,10 +39,10 @@ export const readMetadataRuleset = async (folder: string): Promise<MetadataRules
 };
 
 /**
- * Extracts the original filter content from a rule set.
+ * Extracts the original filter content from a ruleset.
  *
- * @param rulesetId The path to the rule set.
- * @param folder The folder containing the rule set.
+ * @param rulesetId The path to the ruleset.
+ * @param folder The folder containing the ruleset.
  *
  * @returns A Promise that resolves to the original filter content.
  */

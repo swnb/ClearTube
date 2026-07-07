@@ -37,8 +37,10 @@ import {
     launchE2ESession,
     openE2ESurface,
 } from '../../tools/browser-test/e2e/session';
-import { E2ESurfaceId } from '../../tools/browser-test/e2e/types';
+import { E2EBrowserEngine, E2ESurfaceId } from '../../tools/browser-test/e2e/types';
 import { DEFAULT_EXTENSION_CONFIG } from '../../tools/browser-test/test-constants';
+import { ADGUARD_SETTINGS_KEY } from '../../Extension/src/common/constants';
+import { SettingOption } from '../../Extension/src/background/schema/settings/enum';
 
 import {
     expectNoErrors,
@@ -87,6 +89,42 @@ const BEFORE_ALL_TIMEOUT_MS = 120_000;
 const RULE_LIMITS_CONFIG: Configuration = {
     ...DEFAULT_EXTENSION_CONFIG,
     staticFiltersIds: [2, 10],
+};
+
+/**
+ * Browser-context callbacks run via Playwright `evaluate`. Their bodies close
+ * over no Node-scope variables — keys/values are passed as the second
+ * `evaluate` argument because the callback executes in the browser page.
+ */
+
+/**
+ * Browser-context: writes the injected filter-state and rules-limits into
+ * chrome.storage.local.
+ */
+const injectFiltersState = async (args: {
+    settingsKey: string;
+    filtersStateKey: string;
+    filterState: string;
+}) => {
+    const result = await chrome.storage.local.get(args.settingsKey);
+    const settings = result[args.settingsKey] ?? {};
+    settings[args.filtersStateKey] = args.filterState;
+    await chrome.storage.local.set({
+        [args.settingsKey]: settings,
+        'rules-limits': JSON.stringify([2, 10]),
+    });
+};
+
+/**
+ * Browser-context: reads filters-state back from chrome.storage.local to
+ * confirm the injected value persisted.
+ */
+const readPersistedFiltersState = async (args: {
+    settingsKey: string;
+    filtersStateKey: string;
+}) => {
+    const result = await chrome.storage.local.get(args.settingsKey);
+    return result[args.settingsKey]?.[args.filtersStateKey];
 };
 
 logSection(`E2E rule limits tests (${e2eEnv})`);
@@ -182,31 +220,48 @@ mv3Entries.forEach((entry) => {
             const setupSession = await launchE2ESession(entry, extensionPath, {
                 config: null,
             });
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any -- MV3-only test, always Chromium
-            const setupTarget = (setupSession as any).session.backgroundTarget;
 
-            // Wait for post-init tasks to settle so their storage saves don't overwrite ours.
-            await new Promise<void>((resolve) => {
-                setTimeout(resolve, 2_000);
-            });
+            // This test is MV3-only, so the session is always Chromium. Narrow
+            // the E2ESession discriminated union by engine to obtain a typed
+            // background target instead of downcasting to `any`.
+            if (setupSession.engine !== E2EBrowserEngine.PlaywrightChromium) {
+                throw new Error('[rule-limits] setup session requires Chromium');
+            }
+            const setupTarget = setupSession.session.backgroundTarget;
 
-            // Write filter-state {2,10} and rules-limits [2,10] to chrome.storage.local.
+            // Inject filter-state {2,10} and rules-limits [2,10], retrying
+            // until the value persists. The SW's post-init storage saves can
+            // race with ours and overwrite filter-state; this read-back replaces
+            // a fragile fixed-delay wait.
             logInfo('[rule-limits] Writing filter state to storage');
-            await setupTarget.evaluate(async () => {
-                const filterState = JSON.stringify({
-                    2: { enabled: true, installed: true, loaded: true },
-                    10: { enabled: true, installed: true, loaded: true },
-                });
-
-                const result = await chrome.storage.local.get('adguard-settings');
-                const settings = result['adguard-settings'] ?? {};
-                settings['filters-state'] = filterState;
-
-                await chrome.storage.local.set({
-                    'adguard-settings': settings,
-                    'rules-limits': JSON.stringify([2, 10]),
-                });
+            const injectedFilterState = JSON.stringify({
+                2: { enabled: true, installed: true, loaded: true },
+                10: { enabled: true, installed: true, loaded: true },
             });
+            const SETTLE_MAX_ATTEMPTS = 60;
+            const SETTLE_INTERVAL_MS = 250;
+            for (let attempt = 0; attempt < SETTLE_MAX_ATTEMPTS; attempt += 1) {
+                await setupTarget.evaluate(injectFiltersState, {
+                    settingsKey: ADGUARD_SETTINGS_KEY,
+                    filtersStateKey: SettingOption.FiltersState,
+                    filterState: injectedFilterState,
+                });
+
+                const persisted = await setupTarget.evaluate(readPersistedFiltersState, {
+                    settingsKey: ADGUARD_SETTINGS_KEY,
+                    filtersStateKey: SettingOption.FiltersState,
+                });
+
+                if (persisted === injectedFilterState) {
+                    break;
+                }
+                if (attempt === SETTLE_MAX_ATTEMPTS - 1) {
+                    throw new Error('[rule-limits] Timed out waiting for injected filter state to persist');
+                }
+                await new Promise((resolve) => {
+                    setTimeout(resolve, SETTLE_INTERVAL_MS);
+                });
+            }
 
             logInfo('[rule-limits] Closing setup session');
             await closeE2ESession(setupSession);

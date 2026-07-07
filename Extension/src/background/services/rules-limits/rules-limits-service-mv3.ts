@@ -340,7 +340,8 @@ export class RulesLimitsService {
      * @returns Number rules.
      */
     private static getDynamicRegexpRulesEnabledCount(result: ConfigurationResult): number {
-        const regexpsCount = result.dynamicRules?.ruleset.getRegexpRulesCount() || 0;
+        const ruleset = result.dynamicRules?.ruleset;
+        const regexpsCount = ruleset ? ruleset.getRegexpRulesCount() : 0;
 
         const regexpRulesLimitExceedErr = RulesLimitsService.getRegexpRulesLimitExceedErr(result);
         const excludedRulesCount = regexpRulesLimitExceedErr?.excludedRulesIds.length || 0;
@@ -368,7 +369,8 @@ export class RulesLimitsService {
      * @returns Count of enabled dynamic unsafe rules.
      */
     private static getDynamicUnsafeRulesEnabledCount(result: ConfigurationResult): number {
-        const unsafeRulesCount = result.dynamicRules?.ruleset.getUnsafeRulesCount() || 0;
+        const ruleset = result.dynamicRules?.ruleset;
+        const unsafeRulesCount = ruleset ? ruleset.getUnsafeRulesCount() : 0;
 
         const unsafeRulesLimitExceedErr = RulesLimitsService.getUnsafeRulesLimitExceedErr(result);
         const excludedRulesCount = unsafeRulesLimitExceedErr?.excludedRulesIds.length || 0;
@@ -762,13 +764,18 @@ export class RulesLimitsService {
 
         const availableStaticRulesCount = await browser.declarativeNetRequest.getAvailableStaticRuleCount();
         const filterStaticRulesCount = RulesLimitsService.getStaticRulesetCounter(result, filterId);
-        if (filterStaticRulesCount.rulesCount > availableStaticRulesCount) {
+        // +1 for the metadata rule Chrome counts at the start of each static
+        // ruleset (`Ruleset.getRulesCount()` excludes it; see
+        // `getStaticRulesEnabledCount`). Without it the check undercounts and can
+        // admit a ruleset Chrome will actually reject when near the global limit.
+        const filterStaticRulesTotalCount = filterStaticRulesCount.rulesCount + 1;
+        if (filterStaticRulesTotalCount > availableStaticRulesCount) {
             return {
                 ok: false,
                 data: {
                     type: 'static',
                     rulesCount: {
-                        current: filterStaticRulesCount.rulesCount,
+                        current: filterStaticRulesTotalCount,
                         maximum: availableStaticRulesCount,
                     },
                 },
@@ -855,7 +862,10 @@ export class RulesLimitsService {
         const { totalStaticRulesCount, totalRegexpRulesCount } = filterIds.reduce(
             (acc, filterId) => {
                 const filterStaticRulesCount = RulesLimitsService.getStaticRulesetCounter(result, filterId);
-                acc.totalStaticRulesCount += filterStaticRulesCount.rulesCount;
+                // +1 for the metadata rule Chrome counts per ruleset (see
+                // `getStaticRulesEnabledCount`) so the admission check matches
+                // Chrome's actual static-rule consumption.
+                acc.totalStaticRulesCount += filterStaticRulesCount.rulesCount + 1;
                 acc.totalRegexpRulesCount += filterStaticRulesCount.regexpRulesCount;
                 return acc;
             },

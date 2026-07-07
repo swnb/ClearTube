@@ -540,7 +540,19 @@ export class FilteringLogApi {
         // keeps the first matched DNR rule (the log renders a single
         // declarative rule per event).
         if (event.declarativeRuleInfo) {
-            event.declarativeRuleInfo.sourceRules.push(...declarativeRuleInfo.sourceRules);
+            // Deduplicate by (filterId, sourceRule) before merging to guard
+            // against late or out-of-order `onRuleMatchedDebug` callbacks
+            // attaching the same source rule to the same event twice.
+            const existingRules = event.declarativeRuleInfo.sourceRules;
+            for (const sourceRule of declarativeRuleInfo.sourceRules) {
+                const isDuplicate = existingRules.some((existingRule) => (
+                    existingRule.filterId === sourceRule.filterId
+                    && existingRule.sourceRule === sourceRule.sourceRule
+                ));
+                if (!isDuplicate) {
+                    existingRules.push(sourceRule);
+                }
+            }
         } else {
             event.declarativeRuleInfo = declarativeRuleInfo;
         }
