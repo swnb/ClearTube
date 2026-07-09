@@ -35,8 +35,7 @@ import { rootStore } from '../../stores/RootStore';
 import { messenger } from '../../../services/messenger';
 import { DynamicRulesLimitsWarning, ClipboardPermissionWarning } from '../Warnings';
 import { UserAgent } from '../../../../common/user-agent';
-import { SidebarMenuId } from '../../stores/UiStore';
-import { UserRulesEditor, UserRulesMenuKey } from '../../../common/components/UserRulesEditor';
+import { UserRulesEditor } from '../../../common/components/UserRulesEditor';
 import { userRulesEditorStore } from '../../../common/components/UserRulesEditor/UserRulesEditorStore';
 import { EditorLeaveModal } from '../../../common/components/Editor';
 import { SavingFSMState } from '../../../common/components/Editor/savingFSM';
@@ -45,16 +44,9 @@ import { ViewMode } from '../../../common/components/UserRulesEditor/view-mode';
 import { UserRulesSwitcher } from './UserRulesSwitcher';
 import { UserScriptsApiWarningForUserRules } from './UserScriptsApiWarningForUserRules';
 import { UserRulesList } from './UserRulesList';
+import { UserRulesMenu } from './UserRulesMenu';
 
 import './styles.pcss';
-
-/**
- * Maps UserRulesEditor menu option keys to sidebar menu IDs.
- */
-const SIDEBAR_MENU_KEY_TO_ID = {
-    [UserRulesMenuKey.Import]: SidebarMenuId.ImportUserRules,
-    [UserRulesMenuKey.Export]: SidebarMenuId.ExportUserRules,
-};
 
 const UserRules = observer(() => {
     const { settingsStore, uiStore, telemetryStore } = useContext(rootStore);
@@ -149,18 +141,6 @@ const UserRules = observer(() => {
         updateLimits();
     }, [settingsStore, settingsStore.isFullscreenUserRulesEditorOpen]);
 
-    /**
-     * Wraps the editor's sidebar menu options with the correct IDs
-     * before passing them to uiStore.
-     */
-    const setSidebarMenuOptions = useCallback((options) => {
-        const optionsWithIds = options.map((option) => ({
-            id: SIDEBAR_MENU_KEY_TO_ID[option.key],
-            ...option,
-        }));
-        uiStore.setSidebarMenuOptions(optionsWithIds);
-    }, [uiStore]);
-
     const switchLabel = isListView
         ? translator.getMessage('options_user_rules_switch_to_editor')
         : translator.getMessage('options_user_rules_switch_to_list');
@@ -217,7 +197,6 @@ const UserRules = observer(() => {
                 updateSetting={settingsStore.updateSetting}
                 checkLimitations={settingsStore.checkLimitations}
                 sendTelemetryCustomEvent={telemetryStore.sendCustomEvent}
-                setSidebarMenuOptions={setSidebarMenuOptions}
             />
         );
     }
@@ -227,7 +206,12 @@ const UserRules = observer(() => {
             <SettingsSection
                 title={translator.getMessage('options_userfilter')}
                 description={translator.getMessage('options_user_rules_description_key')}
-                actions={switchToEditorButton}
+                actions={(
+                    <>
+                        {switchToEditorButton}
+                        <UserRulesMenu />
+                    </>
+                )}
             />
             <SettingsSection
                 id={switchId}

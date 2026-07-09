@@ -53,7 +53,18 @@ const { useRuleHighlighter, HighlighterStatus } = vi.hoisted(() => ({
 vi.mock('../../../../../../Extension/src/pages/services/messenger', () => ({
     messenger: {
         getUserRulesEditorData: (...args: unknown[]) => getUserRulesEditorData(...args),
+        createEventListener: vi.fn().mockResolvedValue(() => {}),
     },
+}));
+
+// Stub the editor store: the list now maintains `userRulesExportAvailable`
+// after each fetch (shared with the header menu). Mocking here also avoids
+// loading UserRulesEditorStore.js, which uses TS decorators that the vitest
+// plain-JS transform cannot parse.
+vi.mock('../../../../../../Extension/src/pages/common/components/UserRulesEditor/UserRulesEditorStore', () => ({
+    userRulesEditorStore: React.createContext({
+        setUserRulesExportAvailableState: vi.fn(),
+    }),
 }));
 
 vi.mock('../../../../../../Extension/src/common/translators/translator', () => ({

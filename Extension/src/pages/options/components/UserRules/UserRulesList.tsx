@@ -20,6 +20,7 @@
 
 import React, {
     type FC,
+    useContext,
     useMemo,
     useRef,
     useCallback,
@@ -36,7 +37,9 @@ import { Icon } from '../../../common/components/ui/Icon';
 import { CloseIcon } from '../../../common/components/ui/CloseIcon';
 import { messenger } from '../../../services/messenger';
 import { logger } from '../../../../common/logger';
+import { NotifierType } from '../../../../common/constants';
 import { NoSearchMatch } from '../common/NoSearchMatch';
+import { userRulesEditorStore } from '../../../common/components/UserRulesEditor/UserRulesEditorStore';
 
 import {
     filterGroups,
@@ -75,6 +78,7 @@ export const UserRulesList: FC<{ disabled?: boolean; initialRules?: string }> = 
     initialRules,
 }) => {
     const [userRules, setUserRules] = useState(initialRules ?? '');
+    const { setUserRulesExportAvailableState } = useContext(userRulesEditorStore);
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
     const { renderer: highlightHtml, status: highlighterStatus } = useRuleHighlighter();
@@ -109,6 +113,7 @@ export const UserRulesList: FC<{ disabled?: boolean; initialRules?: string }> = 
             try {
                 const { userRules: rules } = await messenger.getUserRulesEditorData();
                 setUserRules(rules);
+                setUserRulesExportAvailableState(rules.trim().length > 0);
             } catch (error) {
                 logger.error('[ext.UserRulesList]: Failed to fetch user rules data:', error);
             }
@@ -119,6 +124,44 @@ export const UserRulesList: FC<{ disabled?: boolean; initialRules?: string }> = 
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    // Keep the list in sync with the background user filter so it refreshes
+    // after imports/deletes performed from the header UserRulesMenu.
+    useEffect(() => {
+        let cancelled = false;
+
+        const removeListenerRef: { current?: () => void } = {};
+
+        const refetch = async () => {
+            try {
+                const { userRules: rules } = await messenger.getUserRulesEditorData();
+                if (!cancelled) {
+                    setUserRules(rules);
+                    setUserRulesExportAvailableState(rules.trim().length > 0);
+                }
+            } catch (error) {
+                if (!cancelled) {
+                    logger.error('[ext.UserRulesList]: Failed to refresh user rules:', error);
+                }
+            }
+        };
+
+        (async () => {
+            const cleanup = await messenger.createEventListener(
+                [NotifierType.UserFilterUpdated],
+                refetch,
+            );
+            if (!cancelled) {
+                removeListenerRef.current = cleanup;
+            } else {
+                cleanup();
+            }
+        })();
+
+        return () => {
+            cancelled = true;
+            removeListenerRef.current?.();
+        };
+    }, [setUserRulesExportAvailableState]);
     const lines = useMemo(() => parseRuleLines(userRules), [userRules]);
     const groups = useMemo(() => groupLines(lines), [lines]);
     const ruleGroups = useMemo(

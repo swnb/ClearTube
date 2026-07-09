@@ -54,10 +54,6 @@ import {
 // auto-save reads the mirrored editor value from the store.
 vi.mock('../../../../../../Extension/src/pages/common/components/UserRulesEditor', () => ({
     UserRulesEditor: () => React.createElement('div', { 'data-testid': 'user-rules-editor' }),
-    UserRulesMenuKey: {
-        Import: 'import',
-        Export: 'export',
-    },
 }));
 
 // Stub the leave modal so tests can drive the confirm/cancel actions without
@@ -92,6 +88,10 @@ vi.mock('../../../../../../Extension/src/pages/options/components/UserRules/User
         },
     ),
     /* eslint-enable react/require-default-props */
+}));
+
+vi.mock('../../../../../../Extension/src/pages/options/components/UserRules/UserRulesMenu', () => ({
+    UserRulesMenu: () => React.createElement('div', { 'data-testid': 'user-rules-menu' }),
 }));
 
 vi.mock('../../../../../../Extension/src/pages/options/components/Settings/SettingsSection', () => ({

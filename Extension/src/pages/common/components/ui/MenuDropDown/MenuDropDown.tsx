@@ -23,7 +23,6 @@ import React, { useState, useRef } from 'react';
 import cn from 'classnames';
 
 import { Icon } from '../Icon';
-import { translator } from '../../../../../common/translators/translator';
 import { useOutsideClick } from '../../../hooks/useOutsideClick';
 
 import styles from './MenuDropDown.module.pcss';
@@ -31,9 +30,11 @@ import styles from './MenuDropDown.module.pcss';
 export const MenuDropDown = ({
     children,
     className,
+    ariaLabel,
 }: {
     children: React.ReactNode;
     className?: string;
+    ariaLabel: string;
 }) => {
     const [isOpen, setIsOpen] = useState(false);
 
@@ -54,7 +55,7 @@ export const MenuDropDown = ({
                 className={styles.menuButton}
                 onClick={() => setIsOpen(!isOpen)}
                 onKeyDown={handleButtonKeyDown}
-                aria-label={translator.getMessage('options_filters_search_filter')}
+                aria-label={ariaLabel}
                 aria-expanded={isOpen}
                 aria-haspopup="menu"
             >

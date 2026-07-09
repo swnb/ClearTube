@@ -36,7 +36,6 @@ import { Editor, EditorLeaveModal } from '../../../common/components/Editor';
 import { FILE_WRONG_EXTENSION_CAUSE } from '../../../common/constants';
 import { NotificationType } from '../../../common/types';
 import { rootStore } from '../../stores/RootStore';
-import { SidebarMenuId } from '../../stores/UiStore';
 import { handleFileUpload } from '../../../helpers';
 import { logger } from '../../../../common/logger';
 import { reactTranslator } from '../../../../common/translators/reactTranslator';
@@ -51,10 +50,9 @@ import { SavingErrorMessage } from '../../../common/components/SavingButton';
 import { usePreventUnload } from '../../../common/hooks/usePreventUnload';
 import { UserAgent } from '../../../../common/user-agent';
 
+import { AllowlistMenu } from './AllowlistMenu';
 import { AllowlistSavingButton } from './AllowlistSavingButton';
 import { AllowlistSwitcher } from './AllowlistSwitcher';
-
-import theme from '../../../common/styles/theme';
 
 const Allowlist = observer(() => {
     const { settingsStore, uiStore, telemetryStore } = useContext(rootStore);
@@ -115,21 +113,7 @@ const Allowlist = observer(() => {
             editorRef.current.setValue(settingsStore.allowlist);
         }
         settingsStore.setAllowlistEditorContentChangedState(false);
-
-        uiStore.setSidebarMenuOptions([
-            {
-                id: SidebarMenuId.ImportAllowlist,
-                title: translator.getMessage('options_userfilter_import'),
-                onClick: importClickHandler,
-            },
-            {
-                id: SidebarMenuId.ExportAllowlist,
-                title: translator.getMessage('options_userfilter_export'),
-                onClick: exportClickHandler,
-                disabled: !settingsStore.allowlist,
-            },
-        ]);
-    }, [importClickHandler, settingsStore.allowlist, settingsStore, uiStore]);
+    }, [settingsStore.allowlist, settingsStore]);
 
     const isSaving = settingsStore.savingAllowlistState === SavingFSMState.Saving;
     const hasUnsavedChanges = !isSaving && settingsStore.allowlistEditorContentChanged;
@@ -285,6 +269,13 @@ const Allowlist = observer(() => {
                         </div>
                     )}
                 inlineControl={(<AllowlistSwitcher labelId={switchTitleId} />)}
+                actions={(
+                    <AllowlistMenu
+                        onImportClick={importClickHandler}
+                        onExportClick={exportClickHandler}
+                        exportDisabled={!settingsStore.allowlist}
+                    />
+                )}
             />
             <DynamicRulesLimitsWarning />
             {UserAgent.isFirefoxMobile && <ClipboardPermissionWarning />}
@@ -317,23 +308,6 @@ const Allowlist = observer(() => {
                     onChange={inputChangeHandlerWrapper}
                     className="actions__input-file"
                 />
-                <button
-                    type="button"
-                    className={`button button--l button--transparent actions__btn ${theme.common.hideOnMobile}`}
-                    onClick={importClickHandler}
-                    title={translator.getMessage('options_userfilter_import')}
-                >
-                    {translator.getMessage('options_userfilter_import')}
-                </button>
-                <button
-                    type="button"
-                    className={`button button--l button--transparent actions__btn ${theme.common.hideOnMobile}`}
-                    onClick={exportClickHandler}
-                    disabled={!settingsStore.allowlist}
-                    title={translator.getMessage('options_userfilter_export')}
-                >
-                    {translator.getMessage('options_userfilter_export')}
-                </button>
             </div>
         </>
     );

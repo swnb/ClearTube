@@ -35,20 +35,6 @@ import { type NotificationParamsWithId } from '../../common/components/Notificat
 
 import { type RootStore } from './RootStore';
 
-export enum SidebarMenuId {
-    ImportUserRules = 'import_user_rules',
-    ExportUserRules = 'export_user_rules',
-    ImportAllowlist = 'import_allowlist',
-    ExportAllowlist = 'export_allowlist',
-}
-
-type MenuOption = {
-    id: string;
-    title: string;
-    onClick: () => void;
-    disabled?: boolean;
-};
-
 class UiStore {
     /**
      * Root store instance. Added in advance, even though it is not used.
@@ -94,12 +80,6 @@ class UiStore {
      */
     @observable
     isSidebarOpen = false;
-
-    @observable sidebarMenuOptions: MenuOption[] = [];
-
-    @action setSidebarMenuOptions(options: MenuOption[]) {
-        this.sidebarMenuOptions = options;
-    }
 
     @action.bound
     addNotification(params: NotificationParams) {

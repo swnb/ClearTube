@@ -33,11 +33,8 @@ import { translator } from '../../../../common/translators/translator';
 import { Checkbox } from '../ui/Checkbox';
 import { messenger } from '../../../services/messenger';
 import { TelemetryEventName, TelemetryScreenName } from '../../../../common/telemetry';
-import {
-    NotifierType,
-    NEWLINE_CHAR_UNIX,
-    NEWLINE_CHAR_REGEX,
-} from '../../../../common/constants';
+import { NotifierType } from '../../../../common/constants';
+import { mergeImportedRules } from '../../../../common/utils/user-rules';
 import { getFirstNonDisabledElement } from '../../utils/dom';
 import { handleFileUpload } from '../../../helpers';
 import { logger } from '../../../../common/logger';
@@ -57,14 +54,6 @@ import { userRulesEditorStore } from './UserRulesEditorStore';
 import theme from '../../styles/theme';
 
 /**
- * Keys identifying sidebar menu options emitted by UserRulesEditor.
- */
-export const UserRulesMenuKey = {
-    Import: 'import',
-    Export: 'export',
-};
-
-/**
  * This module is placed in the common directory because it is used in the options page
  * and fullscreen-user-rules page.
  *
@@ -75,7 +64,6 @@ export const UserRulesMenuKey = {
  * @param {Function} props.updateSetting Callback to update a setting.
  * @param {Function} props.checkLimitations Callback to check MV3 rule limitations.
  * @param {Function} props.sendTelemetryCustomEvent Callback to send a telemetry event.
- * @param {Function} [props.setSidebarMenuOptions] Optional callback to set sidebar menu (options page only).
  * @param {React.ReactNode} [props.extraIcons] Optional extra icon buttons rendered in the
  * editor's actions bar (before the fullscreen toggle), e.g. the fullscreen page's
  * "switch to list" button.
@@ -87,7 +75,6 @@ export const UserRulesEditor = observer(({
     updateSetting,
     checkLimitations,
     sendTelemetryCustomEvent,
-    setSidebarMenuOptions = null,
     extraIcons = /** @type {React.ReactNode} */ (null),
 }) => {
     const store = useContext(userRulesEditorStore);
@@ -163,7 +150,7 @@ export const UserRulesEditor = observer(({
 
             // initial export button state
             const { userRules } = await messenger.getUserRulesEditorData();
-            if (userRules.length > 0) {
+            if (userRules.trim().length > 0) {
                 store.setUserRulesExportAvailableState(true);
             } else {
                 store.setUserRulesExportAvailableState(false);
@@ -195,7 +182,7 @@ export const UserRulesEditor = observer(({
         }
 
         // disable or enable export button
-        if (userRules.length > 0) {
+        if (userRules.trim().length > 0) {
             store.setUserRulesExportAvailableState(true);
         } else {
             store.setUserRulesExportAvailableState(false);
@@ -296,33 +283,18 @@ export const UserRulesEditor = observer(({
 
         try {
             const rawNewRules = await handleFileUpload(file, 'txt');
-            const trimmedNewRules = rawNewRules.trim();
 
-            if (trimmedNewRules.length < 0) {
+            if (rawNewRules.trim().length === 0) {
                 return;
             }
 
             const oldRulesString = editorRef.current.getValue();
-            const oldRules = oldRulesString.split(NEWLINE_CHAR_UNIX);
+            const { merged, addedCount } = mergeImportedRules(oldRulesString, rawNewRules);
 
-            const newRules = trimmedNewRules.split(NEWLINE_CHAR_REGEX);
-            const uniqNewRules = newRules.filter((newRule) => {
-                const trimmedNewRule = newRule.trim();
-                if (trimmedNewRule.length === 0) {
-                    return true;
-                }
+            if (addedCount > 0 && oldRulesString !== merged) {
+                editorRef.current.setValue(merged);
 
-                const isInOldRules = oldRules.some((oldRule) => oldRule === trimmedNewRule);
-                return !isInOldRules;
-            });
-
-            const rulesUnion = [...oldRules, ...uniqNewRules];
-            const rulesUnionString = rulesUnion.join(NEWLINE_CHAR_UNIX).trim();
-
-            if (oldRulesString !== rulesUnionString) {
-                editorRef.current.setValue(rulesUnionString);
-
-                await saveUserRules(rulesUnionString);
+                await saveUserRules(merged);
             }
         } catch (e) {
             logger.debug('[ext.UserRulesEditor]: import error:', e);
@@ -390,28 +362,6 @@ export const UserRulesEditor = observer(({
     const exportClickHandler = () => {
         exportData(ExportTypes.UserFilter);
     };
-
-    useEffect(() => {
-        if (!setSidebarMenuOptions) {
-            return undefined;
-        }
-
-        setSidebarMenuOptions([
-            {
-                key: UserRulesMenuKey.Import,
-                title: translator.getMessage('options_userfilter_import'),
-                onClick: importClickHandler,
-            },
-            {
-                key: UserRulesMenuKey.Export,
-                title: translator.getMessage('options_userfilter_export'),
-                onClick: exportClickHandler,
-                disabled: !store.userRulesExportAvailable,
-            },
-        ]);
-
-        return () => setSidebarMenuOptions([]);
-    }, [importClickHandler, store.userRulesExportAvailable, setSidebarMenuOptions]);
 
     // Wrap mode is applied in-place via the `useEffect` above using CM6 compartment
     // reconfiguration, so the editor is not destroyed and unsaved content is preserved.
@@ -514,34 +464,41 @@ export const UserRulesEditor = observer(({
                 }
                 <div className="actions--grid actions--buttons">
                     <UserRulesSavingButton onClick={saveClickHandler} />
-                    <input
-                        type="file"
-                        accept="text/plain"
-                        ref={inputRef}
-                        onChange={inputChangeHandler}
-                        className="actions__input-file"
-                    />
-                    <button
-                        type="button"
-                        className={cn('button button--l button--transparent actions__btn', theme.common.hideOnMobile)}
-                        onClick={importClickHandler}
-                        title={translator.getMessage('options_userfilter_import')}
-                    >
-                        {translator.getMessage('options_userfilter_import')}
-                    </button>
-                    <button
-                        type="button"
-                        className={cn(
-                            'button button--l',
-                            'button--transparent actions__btn',
-                            theme.common.hideOnMobile,
-                        )}
-                        onClick={exportClickHandler}
-                        disabled={!store.userRulesExportAvailable}
-                        title={translator.getMessage('options_userfilter_export')}
-                    >
-                        {translator.getMessage('options_userfilter_export')}
-                    </button>
+                    {fullscreen && (
+                        <>
+                            <input
+                                type="file"
+                                accept="text/plain"
+                                ref={inputRef}
+                                onChange={inputChangeHandler}
+                                className="actions__input-file"
+                            />
+                            <button
+                                type="button"
+                                className={cn(
+                                    'button button--l button--transparent actions__btn',
+                                    theme.common.hideOnMobile,
+                                )}
+                                onClick={importClickHandler}
+                                title={translator.getMessage('options_userfilter_import')}
+                            >
+                                {translator.getMessage('options_userfilter_import')}
+                            </button>
+                            <button
+                                type="button"
+                                className={cn(
+                                    'button button--l',
+                                    'button--transparent actions__btn',
+                                    theme.common.hideOnMobile,
+                                )}
+                                onClick={exportClickHandler}
+                                disabled={!store.userRulesExportAvailable}
+                                title={translator.getMessage('options_userfilter_export')}
+                            >
+                                {translator.getMessage('options_userfilter_export')}
+                            </button>
+                        </>
+                    )}
                 </div>
                 <div className="actions--grid actions--icons">
                     <ToggleWrapButton onClick={toggleWrap} />
