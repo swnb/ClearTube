@@ -37,11 +37,14 @@ import { Icon } from '../../../common/components/ui/Icon';
 import { CloseIcon } from '../../../common/components/ui/CloseIcon';
 import { messenger } from '../../../services/messenger';
 import { logger } from '../../../../common/logger';
+import { type NotificationParams, NotificationType } from '../../../common/types';
 import { NotifierType } from '../../../../common/constants';
 import { NoSearchMatch } from '../common/NoSearchMatch';
 import { userRulesEditorStore } from '../../../common/components/UserRulesEditor/UserRulesEditorStore';
 
 import {
+    type RuleLineGroup,
+    deleteLinesFromRules,
     filterGroups,
     groupLines,
     parseRuleLines,
@@ -72,16 +75,44 @@ const SEARCH_DEBOUNCE_MS = 150;
  * @param props.initialRules Optional preloaded rules string. When provided, it is used as the
  * initial content instead of fetching from the background, enabling optimistic
  * rendering after the Edit → View toggle without waiting for the save to complete.
+ * @param props.onCreateRule Callback invoked when the "Create rule" button is clicked.
+ * @param props.onEditRule Callback invoked with a 0-based line index when a rule's Edit button is clicked.
+ * @param props.addNotification Callback used to show a snackbar notification (e.g. after deleting a rule).
  */
-export const UserRulesList: FC<{ disabled?: boolean; initialRules?: string }> = ({
+export const UserRulesList: FC<{
+    disabled?: boolean;
+    initialRules?: string;
+    onCreateRule?: () => void;
+    onEditRule?: (lineIndex: number) => void;
+    addNotification?: (params: NotificationParams) => string | null;
+}> = ({
     disabled = false,
     initialRules,
+    onCreateRule,
+    onEditRule,
+    addNotification,
 }) => {
     const [userRules, setUserRules] = useState(initialRules ?? '');
     const { setUserRulesExportAvailableState } = useContext(userRulesEditorStore);
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
+    const [isSaving, setIsSaving] = useState(false);
     const { renderer: highlightHtml, status: highlighterStatus } = useRuleHighlighter();
+
+    // Monotonic counter identifying the latest mutation. Each persistRules call
+    // captures its own sequence number; a save/refetch round-trip only applies
+    // its result if no newer mutation has started meanwhile. This prevents an
+    // in-flight refetch from clobbering a more recent optimistic update (e.g.
+    // rapid successive deletes).
+    const mutationSeqRef = useRef(0);
+    // Number of persistRules calls currently in flight. isSaving stays true
+    // until the last one settles, keeping row buttons disabled throughout.
+    const inFlightCountRef = useRef(0);
+    // Always mirrors the latest userRules. Used by deferred callbacks (e.g. the
+    // notification's Undo onClick) that would otherwise capture a stale value
+    // through their closure.
+    const userRulesRef = useRef(userRules);
+    userRulesRef.current = userRules;
 
     // Stable debounced setter — intentionally lives for the component's
     // lifetime via empty deps to avoid re-creating the debounce timer on
@@ -195,21 +226,24 @@ export const UserRulesList: FC<{ disabled?: boolean; initialRules?: string }> = 
             },
             [ruleGroups],
         ),
+        // Stable, content-based keys keep each row's measured size attached to
+        // the row itself rather than to its position.
+        getItemKey: useCallback(
+            (index: number) => {
+                const group = ruleGroups[index];
+                if (!group) {
+                    return index;
+                }
+                // Prefix with the source line index to disambiguate groups with
+                // identical content (e.g. the same rule twice, or identical
+                // comment blocks). Content alone would collide and trigger
+                // React's duplicate-key warning plus virtualizer mismeasurement.
+                const content = group.lines.map((line) => line.trimmedText).join('\n');
+                return `${group.lineIndex}:${content}`;
+            },
+            [ruleGroups],
+        ),
     });
-
-    /**
-     * Force the virtualizer to remeasure all rows whenever the filtered rule
-     * groups change. Uses {@link requestAnimationFrame} inside
-     * {@link useEffect} so that {@code measureElement} refs (backed by
-     * {@code ResizeObserver}) have time to capture real DOM sizes before we
-     * recalculate positions.
-     */
-    useEffect(() => {
-        const raf = requestAnimationFrame(() => {
-            virtualizer.measure();
-        });
-        return () => cancelAnimationFrame(raf);
-    }, [ruleGroups, virtualizer]);
 
     const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         const { value } = event.target;
@@ -229,6 +263,111 @@ export const UserRulesList: FC<{ disabled?: boolean; initialRules?: string }> = 
         setDebouncedSearchTerm('');
         searchInputRef.current?.focus();
     };
+
+    const handleEditRequest = useCallback((group: RuleLineGroup) => {
+        onEditRule?.(group.lineIndex);
+    }, [onEditRule]);
+
+    /**
+     * Persists the given rules string to the background and re-syncs local state
+     * with the saved result. On failure, reverts to {@link fallbackRules}.
+     *
+     * @param nextRules Rules string to save.
+     * @param fallbackRules Rules string to restore if saving fails.
+     *
+     * @returns `true` if the save succeeded, `false` otherwise.
+     */
+    const persistRules = useCallback(async (nextRules: string, fallbackRules: string): Promise<boolean> => {
+        const seq = mutationSeqRef.current + 1;
+        mutationSeqRef.current = seq;
+        inFlightCountRef.current += 1;
+        setIsSaving(true);
+        try {
+            await messenger.saveUserRules(nextRules);
+            const { userRules: refetched } = await messenger.getUserRulesEditorData();
+            // Skip the refetch result if a newer mutation superseded this one;
+            // its optimistic state (and its own refetch) is now authoritative.
+            if (seq === mutationSeqRef.current) {
+                setUserRules(refetched);
+            }
+            return true;
+        } catch (error) {
+            logger.error('[ext.UserRulesList]: Failed to save user rules:', error);
+            // Revert on failure, but only if still the latest mutation — otherwise
+            // reverting would discard a newer optimistic update.
+            if (seq === mutationSeqRef.current) {
+                setUserRules(fallbackRules);
+            }
+            return false;
+        } finally {
+            inFlightCountRef.current -= 1;
+            if (inFlightCountRef.current === 0) {
+                setIsSaving(false);
+            }
+        }
+    }, []);
+
+    /**
+     * Restores a previously deleted rule set (invoked from the "Undo" button in
+     * the delete notification). Shows an error notification if the restore fails.
+     *
+     * @param rulesToRestore The rules string to restore.
+     */
+    const handleUndoDelete = useCallback(async (rulesToRestore: string) => {
+        // Optimistic update.
+        setUserRules(rulesToRestore);
+        // Read the current rules via the ref (not the closure) so a save failure
+        // reverts to the actual latest state rather than the stale pre-deletion
+        // value captured when this callback was created.
+        const restored = await persistRules(rulesToRestore, userRulesRef.current);
+        if (!restored) {
+            addNotification?.({
+                type: NotificationType.Error,
+                text: translator.getMessage('options_editor_save_error'),
+            });
+        }
+    }, [persistRules, addNotification]);
+
+    /**
+     * Deletes a rule (or comment block) immediately and shows a snackbar
+     * notification with an "Undo" button that restores the previous rules.
+     *
+     * @param group The rule line group to delete.
+     */
+    const handleDeleteRequest = useCallback(async (group: RuleLineGroup) => {
+        const previousRules = userRules;
+        const indices = group.lines.map((line) => line.lineIndex);
+        const nextRules = deleteLinesFromRules(previousRules, indices);
+
+        // Optimistic update.
+        setUserRules(nextRules);
+
+        const saved = await persistRules(nextRules, previousRules);
+        if (!saved) {
+            return;
+        }
+
+        addNotification?.({
+            type: NotificationType.Success,
+            // Stable key so identical rapid deletes don't stack duplicate
+            // snackbars — the JSX `text` below can't be compared by reference.
+            dedupeKey: `deleted:${group.lines.map((line) => line.trimmedText).join('\n')}`,
+            text: (
+                <>
+                    {translator.getMessage('options_user_rules_deleted_notification')}
+                    {group.lines.map((line) => (
+                        <span key={line.lineIndex} className={styles.deletedRuleText}>
+                            {line.displayText}
+                        </span>
+                    ))}
+                </>
+            ),
+            buttons: [{
+                title: translator.getMessage('options_user_rules_undo'),
+                onClick: () => handleUndoDelete(previousRules),
+            }],
+        });
+    }, [userRules, persistRules, addNotification, handleUndoDelete]);
 
     const renderBody = () => {
         if (ruleGroups.length === 0) {
@@ -268,7 +407,9 @@ export const UserRulesList: FC<{ disabled?: boolean; initialRules?: string }> = 
                         }
                         return (
                             <div
-                                key={group.lineIndex}
+                                // React key mirrors the virtualizer's content key so a
+                                // given rule keeps the same DOM node across mutations
+                                key={String(virtualItem.key)}
                                 data-index={virtualItem.index}
                                 ref={virtualizer.measureElement}
                                 className={styles.virtualRow}
@@ -279,6 +420,9 @@ export const UserRulesList: FC<{ disabled?: boolean; initialRules?: string }> = 
                                     group={group}
                                     searchTerm={searchTerm}
                                     highlightHtml={highlightHtml ?? undefined}
+                                    onEdit={handleEditRequest}
+                                    onDelete={handleDeleteRequest}
+                                    disabled={disabled || isSaving}
                                 />
                             </div>
                         );
@@ -325,6 +469,8 @@ export const UserRulesList: FC<{ disabled?: boolean; initialRules?: string }> = 
             <button
                 type="button"
                 className={styles.createRule}
+                onClick={onCreateRule}
+                disabled={disabled}
             >
                 <Icon
                     id="#plus"

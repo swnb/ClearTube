@@ -44,6 +44,7 @@ import { ViewMode } from '../../../common/components/UserRulesEditor/view-mode';
 import { UserRulesSwitcher } from './UserRulesSwitcher';
 import { UserScriptsApiWarningForUserRules } from './UserScriptsApiWarningForUserRules';
 import { UserRulesList } from './UserRulesList';
+import { LINE_TERMINATOR_RE } from './rule-parser';
 import { UserRulesMenu } from './UserRulesMenu';
 
 import './styles.pcss';
@@ -127,6 +128,47 @@ const UserRules = observer(() => {
         setShowLeaveModal(false);
     }, []);
 
+    /**
+     * Opens the editor ready to add a new rule: ensures the document ends with a
+     * single empty line and places the cursor there, focused.
+     */
+    const handleCreateRule = useCallback(async () => {
+        // Discard any stale dirty editor state — same semantics as
+        // handleToggleViewMode when switching List → Editor.
+        editorStore.setUserRulesEditorContentChangedState(false);
+        await messenger.setEditorStorageContent(null);
+
+        const { content } = await messenger.getUserRules();
+        // Guarantee a trailing empty line to type into (editor lines are 1-based).
+        // Uses the same newline regex as parseRuleLines / deleteLinesFromRules.
+        const seeded = content.length === 0 || new RegExp(`${LINE_TERMINATOR_RE.source}$`).test(content)
+            ? content
+            : `${content}\n`;
+        const lastLine = seeded.split(LINE_TERMINATOR_RE).length;
+
+        await messenger.setEditorStorageContent(seeded);
+        editorStore.setCursorPosition({ line: lastLine, ch: 0 });
+        setViewMode(ViewMode.Editor);
+    }, [editorStore, setViewMode]);
+
+    /**
+     * Opens the editor with the cursor on the given rule's line.
+     *
+     * @param {number} lineIndex 0-based source line index of the rule to edit.
+     */
+    const handleEditRule = useCallback(async (lineIndex) => {
+        // Discard any stale dirty editor state — same semantics as
+        // handleToggleViewMode when switching List → Editor.
+        editorStore.setUserRulesEditorContentChangedState(false);
+
+        // Clear any stale editor storage so the editor loads the current rules,
+        // then position the cursor at the end of the rule's line (editor lines
+        // are 1-based; ch is clamped to the line length by setCursor).
+        await messenger.setEditorStorageContent(null);
+        editorStore.setCursorPosition({ line: lineIndex + 1, ch: Number.MAX_SAFE_INTEGER });
+        setViewMode(ViewMode.Editor);
+    }, [editorStore, setViewMode]);
+
     const switchId = settingsStore.userFilterEnabledSettingId;
     const switchTitleId = `${switchId}-title`;
 
@@ -188,7 +230,14 @@ const UserRules = observer(() => {
     if (settingsStore.isFullscreenUserRulesEditorOpen) {
         mainContent = fullscreenStub();
     } else if (isListView) {
-        mainContent = <UserRulesList disabled={!settingsStore.userFilterEnabled} />;
+        mainContent = (
+            <UserRulesList
+                disabled={!settingsStore.userFilterEnabled}
+                onCreateRule={handleCreateRule}
+                onEditRule={handleEditRule}
+                addNotification={uiStore.addNotification}
+            />
+        );
     } else {
         mainContent = (
             <UserRulesEditor

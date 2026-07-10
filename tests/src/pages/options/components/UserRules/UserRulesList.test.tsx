@@ -26,6 +26,7 @@ import {
     cleanup,
     waitFor,
     fireEvent,
+    act,
 } from '@testing-library/react';
 import {
     afterEach,
@@ -39,7 +40,10 @@ import { type DebouncedFunc } from 'lodash-es';
 
 import { UserRulesList } from '../../../../../../Extension/src/pages/options/components/UserRules/UserRulesList';
 
-const { getUserRulesEditorData } = vi.hoisted(() => ({ getUserRulesEditorData: vi.fn() }));
+const { getUserRulesEditorData, saveUserRules } = vi.hoisted(() => ({
+    getUserRulesEditorData: vi.fn(),
+    saveUserRules: vi.fn(),
+}));
 
 const { useRuleHighlighter, HighlighterStatus } = vi.hoisted(() => ({
     useRuleHighlighter: vi.fn(),
@@ -53,6 +57,7 @@ const { useRuleHighlighter, HighlighterStatus } = vi.hoisted(() => ({
 vi.mock('../../../../../../Extension/src/pages/services/messenger', () => ({
     messenger: {
         getUserRulesEditorData: (...args: unknown[]) => getUserRulesEditorData(...args),
+        saveUserRules: (...args: unknown[]) => saveUserRules(...args),
         createEventListener: vi.fn().mockResolvedValue(() => {}),
     },
 }));
@@ -276,5 +281,160 @@ describe('UserRulesList', () => {
         await waitFor(() => {
             expect(screen.queryByText('options_user_rules_highlight_loading')).toBeNull();
         });
+    });
+});
+
+describe('UserRulesList row actions', () => {
+    beforeEach(() => {
+        saveUserRules.mockReset();
+        getUserRulesEditorData.mockReset();
+        useRuleHighlighter.mockReset();
+        useRuleHighlighter.mockReturnValue({ renderer: null, status: HighlighterStatus.Ready });
+    });
+
+    afterEach(() => {
+        cleanup();
+    });
+    it('deletes a rule immediately: optimistic removal, save, refetch, undo notification', async () => {
+        const addNotification = vi.fn();
+        getUserRulesEditorData
+            .mockResolvedValueOnce({ userRules: '||a.com^\n||b.com^' })
+            .mockResolvedValueOnce({ userRules: '||a.com^' });
+        saveUserRules.mockResolvedValue(undefined);
+        useRuleHighlighter.mockReturnValue({ renderer: null, status: HighlighterStatus.Ready });
+
+        render(<UserRulesList addNotification={addNotification} />);
+        await waitFor(() => {
+            const elements = screen.queryAllByText('||b.com^');
+            expect(elements.length).toBeGreaterThanOrEqual(1);
+        });
+
+        const deleteButtons = screen.getAllByLabelText('options_user_rules_delete_rule');
+        fireEvent.click(deleteButtons[1]!); // ||b.com^ row
+
+        // No confirmation dialog — the rule is deleted immediately.
+        await waitFor(() => expect(saveUserRules).toHaveBeenCalledWith('||a.com^'));
+        await waitFor(() => expect(screen.queryByText('||b.com^')).toBeNull());
+        expect(screen.getByText('||a.com^')).toBeTruthy();
+
+        // A snackbar notification with a working "Undo" button is shown.
+        await waitFor(() => expect(addNotification).toHaveBeenCalledTimes(1));
+        const params = addNotification.mock.calls[0]![0];
+        expect(params.buttons?.[0]?.title).toBe('options_user_rules_undo');
+    });
+
+    it('restores the deleted rule when Undo is clicked', async () => {
+        const addNotification = vi.fn();
+        getUserRulesEditorData
+            .mockResolvedValueOnce({ userRules: '||a.com^\n||b.com^' })
+            .mockResolvedValueOnce({ userRules: '||a.com^' })
+            .mockResolvedValueOnce({ userRules: '||a.com^\n||b.com^' });
+        saveUserRules.mockResolvedValue(undefined);
+        useRuleHighlighter.mockReturnValue({ renderer: null, status: HighlighterStatus.Ready });
+
+        render(<UserRulesList addNotification={addNotification} />);
+        await waitFor(() => {
+            const elements = screen.queryAllByText('||b.com^');
+            expect(elements.length).toBeGreaterThanOrEqual(1);
+        });
+
+        fireEvent.click(screen.getAllByLabelText('options_user_rules_delete_rule')[1]!);
+
+        await waitFor(() => expect(saveUserRules).toHaveBeenCalledWith('||a.com^'));
+        await waitFor(() => expect(addNotification).toHaveBeenCalledTimes(1));
+
+        // Trigger the Undo button from the notification params.
+        const params = addNotification.mock.calls[0]![0];
+        await act(async () => {
+            params.buttons[0].onClick();
+        });
+
+        await waitFor(() => expect(saveUserRules).toHaveBeenCalledWith('||a.com^\n||b.com^'));
+        await waitFor(() => {
+            const elements = screen.queryAllByText('||b.com^');
+            expect(elements.length).toBeGreaterThanOrEqual(1);
+        });
+    });
+
+    it('reverts the optimistic removal when saving fails', async () => {
+        const addNotification = vi.fn();
+        getUserRulesEditorData.mockResolvedValue({ userRules: '||a.com^\n||b.com^' });
+        saveUserRules.mockRejectedValue(new Error('save failed'));
+        useRuleHighlighter.mockReturnValue({ renderer: null, status: HighlighterStatus.Ready });
+
+        render(<UserRulesList addNotification={addNotification} />);
+        await waitFor(() => {
+            const elements = screen.queryAllByText('||b.com^');
+            expect(elements.length).toBeGreaterThanOrEqual(1);
+        });
+
+        fireEvent.click(screen.getAllByLabelText('options_user_rules_delete_rule')[1]!);
+
+        await waitFor(() => expect(saveUserRules).toHaveBeenCalled());
+        await waitFor(() => {
+            const elements = screen.queryAllByText('||b.com^');
+            expect(elements.length).toBeGreaterThanOrEqual(1);
+        });
+        // No notification is shown when the deletion fails.
+        expect(addNotification).not.toHaveBeenCalled();
+    });
+
+    it('shows an error notification when Undo fails to save', async () => {
+        const addNotification = vi.fn();
+        getUserRulesEditorData
+            .mockResolvedValueOnce({ userRules: '||a.com^\n||b.com^' })
+            .mockResolvedValueOnce({ userRules: '||a.com^' });
+        // First save (delete) succeeds; second save (undo) fails.
+        saveUserRules
+            .mockResolvedValueOnce(undefined)
+            .mockRejectedValueOnce(new Error('save failed'));
+        useRuleHighlighter.mockReturnValue({ renderer: null, status: HighlighterStatus.Ready });
+
+        render(<UserRulesList addNotification={addNotification} />);
+        await waitFor(() => {
+            const elements = screen.queryAllByText('||b.com^');
+            expect(elements.length).toBeGreaterThanOrEqual(1);
+        });
+
+        fireEvent.click(screen.getAllByLabelText('options_user_rules_delete_rule')[1]!);
+
+        await waitFor(() => expect(addNotification).toHaveBeenCalledTimes(1));
+        const params = addNotification.mock.calls[0]![0];
+        await act(async () => {
+            params.buttons[0].onClick();
+        });
+
+        // Undo failed: an error notification is shown.
+        await waitFor(() => expect(addNotification).toHaveBeenCalledTimes(2));
+        const errorParams = addNotification.mock.calls[1]![0];
+        expect(errorParams.type).toBe('error');
+        expect(errorParams.text).toBe('options_editor_save_error');
+    });
+
+    it('invokes onCreateRule when the Create button is clicked', async () => {
+        getUserRulesEditorData.mockResolvedValue({ userRules: '||a.com^' });
+        const onCreateRule = vi.fn();
+        render(<UserRulesList onCreateRule={onCreateRule} />);
+        await waitFor(() => {
+            const elements = screen.queryAllByText('||a.com^');
+            expect(elements.length).toBeGreaterThanOrEqual(1);
+        });
+
+        fireEvent.click(screen.getAllByText('options_user_rules_create_rule')[0]!);
+        expect(onCreateRule).toHaveBeenCalledTimes(1);
+    });
+
+    it('invokes onEditRule with the row lineIndex when Edit is clicked', async () => {
+        getUserRulesEditorData.mockResolvedValue({ userRules: '||a.com^\n||b.com^' });
+        const onEditRule = vi.fn();
+        useRuleHighlighter.mockReturnValue({ renderer: null, status: HighlighterStatus.Ready });
+        render(<UserRulesList onEditRule={onEditRule} />);
+        await waitFor(() => {
+            const elements = screen.queryAllByText('||b.com^');
+            expect(elements.length).toBeGreaterThanOrEqual(1);
+        });
+
+        fireEvent.click(screen.getAllByLabelText('options_user_rules_edit_rule')[1]!);
+        expect(onEditRule).toHaveBeenCalledWith(1);
     });
 });

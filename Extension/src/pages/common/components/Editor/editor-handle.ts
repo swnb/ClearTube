@@ -158,8 +158,8 @@ export const createEditorHandle = (
     },
 
     /**
-     * Moves the cursor to the given position. Line and character offsets are
-     * clamped to valid document bounds.
+     * Moves the cursor to the given position and scrolls it into view.
+     * Line and character offsets are clamped to valid document bounds.
      *
      * @param cursor Target cursor position with 1-based line
      * and 0-based character offset.
@@ -168,7 +168,12 @@ export const createEditorHandle = (
         const { doc } = view.state;
         const targetLine = doc.line(Math.min(Math.max(line, 1), doc.lines));
         const anchor = targetLine.from + Math.min(Math.max(ch, 0), targetLine.length);
-        view.dispatch({ selection: { anchor } });
+        view.dispatch({
+            selection: {
+                anchor,
+            },
+            scrollIntoView: true,
+        });
     },
 
     /**

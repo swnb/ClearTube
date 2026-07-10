@@ -21,6 +21,13 @@
 import { CommentMarker, CosmeticRuleSeparatorUtils } from '@adguard/agtree';
 
 /**
+ * Regex that matches any line terminator: CRLF, CR, or LF.
+ * Used by {@link parseRuleLines}, {@link deleteLinesFromRules}, and the
+ * "Create rule" handler in {@link UserRules}.
+ */
+export const LINE_TERMINATOR_RE = /\r\n|\r|\n/;
+
+/**
  * Visual icon type for a rule list item.
  */
 export enum RuleIconType {
@@ -251,7 +258,7 @@ export function parseRuleLines(rulesText: string): ParsedRuleLine[] {
         return [];
     }
 
-    const rawLines = rulesText.split(/\r\n|\r|\n/);
+    const rawLines = rulesText.split(LINE_TERMINATOR_RE);
     return rawLines
         .map((line, index) => parseLine(line, index))
         .filter((line) => !line.isBlank);
@@ -331,4 +338,60 @@ export function filterGroups(
     return groups.filter((group) => group.lines.some(
         (line) => line.lowerDisplayText.includes(lowerSearch),
     ));
+}
+
+/**
+ * Removes the lines at the given 0-based indices from the raw user rules text.
+ *
+ * Lines are indexed the same way as {@link parseRuleLines} (split on `\n`,
+ * `\r\n`, `\r`), so the indices carried by {@link ParsedRuleLine.lineIndex} map
+ * directly to the lines removed here. Every other line is preserved
+ * byte-for-byte, including its original terminator; blank lines that are not in
+ * {@link lineIndices} are kept. A removed line is dropped together with its own
+ * terminator.
+ *
+ * @param rulesText Raw user rules string
+ * @param lineIndices 0-based indices of lines to remove
+ *
+ * @returns The rules text with the given lines removed
+ */
+export function deleteLinesFromRules(rulesText: string, lineIndices: number[]): string {
+    if (lineIndices.length === 0) {
+        return rulesText;
+    }
+
+    const toRemove = new Set(lineIndices);
+    // Capturing split keeps the original terminators: the array alternates
+    // [content, terminator, content, terminator, ..., content]. Even positions
+    // are line contents (aligned with parseRuleLines indices); odd positions are
+    // the terminators that followed them.
+    const parts = rulesText.split(new RegExp(`(${LINE_TERMINATOR_RE.source})`));
+    const numLines = Math.ceil(parts.length / 2);
+
+    // Find the highest line index that is kept so we can drop any orphaned
+    // trailing terminator after it.
+    let highestKept = -1;
+    for (let i = numLines - 1; i >= 0; i -= 1) {
+        if (!toRemove.has(i)) {
+            highestKept = i;
+            break;
+        }
+    }
+
+    let result = '';
+    for (let i = 0; i < numLines; i += 1) {
+        if (toRemove.has(i)) {
+            // Skip the line content and its trailing terminator.
+            continue;
+        }
+        result += parts[i * 2] ?? '';
+        // Keep the terminator only when there is another kept line after this
+        // one; otherwise the terminator would become a trailing newline that
+        // wasn't present in the original input.
+        if (i !== highestKept) {
+            result += parts[i * 2 + 1] ?? '';
+        }
+    }
+
+    return result;
 }

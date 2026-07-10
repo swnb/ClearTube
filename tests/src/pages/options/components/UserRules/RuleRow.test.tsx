@@ -37,19 +37,12 @@ import { RuleRow } from '../../../../../../Extension/src/pages/options/component
 
 vi.mock(
     '../../../../../../Extension/src/pages/options/components/UserRules/RuleRow.module.pcss',
-    () => ({
-        default: {
-            row: 'row',
-            comment: 'comment',
-            commentLine: 'commentLine',
-            rule: 'rule',
-            ruleText: 'ruleText',
-            icon: 'icon',
-            checkbox: 'checkbox',
-            highlight: 'highlight',
-        },
-    }),
+    () => ({ default: new Proxy({}, { get: (_t, prop) => String(prop) }) }),
 );
+
+vi.mock('../../../../../../Extension/src/common/translators/translator', () => ({
+    translator: { getMessage: (key: string) => key },
+}));
 
 vi.mock('../../../../../../Extension/src/pages/common/components/ui/Icon', () => ({
     Icon: ({ id }: { id: string }) => React.createElement('svg', { 'data-testid': `icon-${id}` }),
@@ -444,6 +437,47 @@ describe('RuleRow', () => {
                 searchTerm: 'example',
                 searchClassName: 'highlight',
             });
+        });
+    });
+
+    describe('RuleRow actions', () => {
+        it('renders Edit and Delete buttons and forwards the group on click', () => {
+            const onEdit = vi.fn();
+            const onDelete = vi.fn();
+            const line = makeLine('||a.com^', { lineIndex: 3 });
+            const group = {
+                lines: [line],
+                isComment: false,
+                lineIndex: line.lineIndex,
+            };
+
+            render(
+                <RuleRow group={group} onEdit={onEdit} onDelete={onDelete} />,
+            );
+
+            const editButton = screen.getByLabelText('options_user_rules_edit_rule');
+            const deleteButton = screen.getByLabelText('options_user_rules_delete_rule');
+            expect(screen.getByTestId('icon-#switch-to-editor')).toBeTruthy();
+            expect(screen.getByTestId('icon-#trash')).toBeTruthy();
+
+            editButton.click();
+            deleteButton.click();
+            expect(onEdit).toHaveBeenCalledWith(group);
+            expect(onDelete).toHaveBeenCalledWith(group);
+        });
+
+        it('disables the action buttons when disabled', () => {
+            const line = makeLine('||a.com^');
+            const group = {
+                lines: [line],
+                isComment: false,
+                lineIndex: line.lineIndex,
+            };
+            render(
+                <RuleRow group={group} onEdit={vi.fn()} onDelete={vi.fn()} disabled />,
+            );
+            expect(screen.getByLabelText('options_user_rules_edit_rule')).toHaveProperty('disabled', true);
+            expect(screen.getByLabelText('options_user_rules_delete_rule')).toHaveProperty('disabled', true);
         });
     });
 });

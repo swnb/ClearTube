@@ -20,6 +20,9 @@
 
 import React from 'react';
 
+import classNames from 'classnames';
+
+import { translator } from '../../../../common/translators/translator';
 import { Icon } from '../../../common/components/ui/Icon';
 import { Highlight } from '../../../common/components/ui/Highlight';
 
@@ -62,6 +65,21 @@ interface RuleRowProps {
      * term. When omitted the row falls back to plain search-match highlighting.
      */
     highlightHtml?: RuleHtmlRenderer;
+
+    /**
+     * Invoked with this row's group when the Edit button is clicked.
+     */
+    onEdit?: (group: RuleLineGroup) => void;
+
+    /**
+     * Invoked with this row's group when the Delete button is clicked.
+     */
+    onDelete?: (group: RuleLineGroup) => void;
+
+    /**
+     * When true, the row action buttons are non-interactive.
+     */
+    disabled?: boolean;
 }
 
 /**
@@ -80,9 +98,47 @@ interface RuleRowProps {
  *
  * @returns React element representing the row.
  */
-export const RuleRow = React.memo(({ group, searchTerm = '', highlightHtml }: RuleRowProps) => {
+export const RuleRow = React.memo(({
+    group,
+    searchTerm = '',
+    highlightHtml,
+    onEdit,
+    onDelete,
+    disabled = false,
+}: RuleRowProps) => {
     const { isComment, lines } = group;
     const term = searchTerm.trim();
+
+    const actions = (
+        <div className={styles.actions}>
+            <button
+                type="button"
+                className={styles.actionButton}
+                onClick={() => onEdit?.(group)}
+                disabled={disabled}
+                aria-label={translator.getMessage('options_user_rules_edit_rule')}
+            >
+                <Icon
+                    id="#switch-to-editor"
+                    className={styles.actionIcon}
+                    aria-hidden="true"
+                />
+            </button>
+            <button
+                type="button"
+                className={styles.actionButton}
+                onClick={() => onDelete?.(group)}
+                disabled={disabled}
+                aria-label={translator.getMessage('options_user_rules_delete_rule')}
+            >
+                <Icon
+                    id="#trash"
+                    className={classNames(styles.actionIcon, 'icon--red-default')}
+                    aria-hidden="true"
+                />
+            </button>
+        </div>
+    );
 
     /**
      * Renders a single line's text: colorized syntax HTML when a highlighter is
@@ -145,6 +201,7 @@ export const RuleRow = React.memo(({ group, searchTerm = '', highlightHtml }: Ru
                         ))}
                     </div>
                 </div>
+                {actions}
             </div>
         );
     }
@@ -174,6 +231,7 @@ export const RuleRow = React.memo(({ group, searchTerm = '', highlightHtml }: Ru
                     {renderLineContent(ruleLine.displayText, ruleLine.displayText, false)}
                 </span>
             </div>
+            {actions}
         </div>
     );
 });

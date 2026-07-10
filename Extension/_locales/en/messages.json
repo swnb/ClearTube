@@ -903,6 +903,18 @@
     "options_user_rules_create_rule": {
         "message": "Create rule"
     },
+    "options_user_rules_edit_rule": {
+        "message": "Edit rule"
+    },
+    "options_user_rules_delete_rule": {
+        "message": "Delete rule"
+    },
+    "options_user_rules_deleted_notification": {
+        "message": "User rule deleted:"
+    },
+    "options_user_rules_undo": {
+        "message": "Undo"
+    },
     "options_user_rules_no_match": {
         "message": "Nothing found"
     },

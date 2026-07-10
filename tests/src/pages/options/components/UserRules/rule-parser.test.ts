@@ -30,6 +30,7 @@ import {
     RuleIconType,
     groupLines,
     filterGroups,
+    deleteLinesFromRules,
 } from '../../../../../../Extension/src/pages/options/components/UserRules/rule-parser';
 
 /**
@@ -335,5 +336,35 @@ describe('filterGroups', () => {
         expect(filterGroups(hostsComment, '#')).toHaveLength(0);
         // The visible content is still searchable.
         expect(filterGroups(regularComment, 'comment')).toHaveLength(1);
+    });
+});
+
+describe('deleteLinesFromRules', () => {
+    it('removes a single line by index and rejoins with \\n', () => {
+        expect(deleteLinesFromRules('||a.com^\n||b.com^\n||c.com^', [1]))
+            .toBe('||a.com^\n||c.com^');
+    });
+
+    it('removes multiple lines (a comment block) as a unit', () => {
+        expect(deleteLinesFromRules('! c1\n! c2\n||a.com^', [0, 1]))
+            .toBe('||a.com^');
+    });
+
+    it('preserves blank lines that are not targeted', () => {
+        expect(deleteLinesFromRules('||a.com^\n\n||b.com^', [0]))
+            .toBe('\n||b.com^');
+    });
+
+    it('preserves original CRLF/CR terminators of the kept lines', () => {
+        expect(deleteLinesFromRules('||a.com^\r\n||b.com^\r||c.com^', [1]))
+            .toBe('||a.com^\r\n||c.com^');
+    });
+
+    it('returns the input unchanged when no indices are given', () => {
+        expect(deleteLinesFromRules('||a.com^\n||b.com^', [])).toBe('||a.com^\n||b.com^');
+    });
+
+    it('removing the only line yields an empty string', () => {
+        expect(deleteLinesFromRules('||a.com^', [0])).toBe('');
     });
 });

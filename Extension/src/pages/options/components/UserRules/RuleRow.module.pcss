@@ -1,7 +1,74 @@
 .row {
     display: flex;
-    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 40px;
     padding: 8px 16px;
+    border-radius: 8px;
+    transition: background-color 0.1s ease;
+}
+
+@media (hover: hover) {
+    .row:hover {
+        background-color: var(--fills-backgrounds-page-background-hovered);
+    }
+
+    .row:hover .actions {
+        opacity: 1;
+    }
+}
+
+.row:focus-within {
+    background-color: var(--fills-backgrounds-page-background-hovered);
+}
+
+.row:focus-within .actions {
+    opacity: 1;
+}
+
+.actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    flex-shrink: 0;
+    opacity: 0;
+    transition: opacity 0.1s ease;
+}
+
+/* Touch devices have no hover: keep the actions permanently visible. */
+@media (hover: none) {
+    .actions {
+        opacity: 1;
+    }
+}
+
+.actionButton {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+}
+
+.actionButton:disabled {
+    cursor: default;
+    opacity: 0.5;
+}
+
+.actionButton:focus-visible {
+    outline: 2px solid var(--outline);
+    border-radius: 4px;
+}
+
+.actionIcon {
+    width: 24px;
+    height: 24px;
 }
 
 .comment {

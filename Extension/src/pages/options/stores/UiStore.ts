@@ -85,8 +85,16 @@ class UiStore {
     addNotification(params: NotificationParams) {
         const isNotificationAlreadyPresent = this.notifications
             .some((notification) => {
-                return notification.type === params.type
-                    && notification.text === params.text;
+                if (notification.type !== params.type) {
+                    return false;
+                }
+                // Prefer stable keys when either side provides one: ReactNode
+                // (JSX) text can't be compared by reference. Fall back to text
+                // comparison for plain-string notifications.
+                if (params.dedupeKey !== undefined || notification.dedupeKey !== undefined) {
+                    return notification.dedupeKey === params.dedupeKey;
+                }
+                return notification.text === params.text;
             });
 
         if (isNotificationAlreadyPresent) {

@@ -142,6 +142,15 @@ export const UserRulesEditor = observer(({
 
             if (editorRef.current) {
                 editorRef.current.setValue(editorContent);
+
+                // Apply a cursor position requested by the list view (Create /
+                // Edit) and focus the editor so the user can type immediately.
+                const cursorPosition = store.getCursorPosition();
+                if (cursorPosition) {
+                    editorRef.current.setCursor(cursorPosition);
+                    editorRef.current.focus();
+                    store.setCursorPosition(null);
+                }
             }
 
             if (resetInfoThatContentChanged) {
