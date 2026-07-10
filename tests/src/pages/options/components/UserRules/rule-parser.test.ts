@@ -26,6 +26,7 @@ import {
 
 import {
     parseRuleLines,
+    setRuleDisabled,
     classifyRule,
     RuleIconType,
     groupLines,
@@ -34,13 +35,13 @@ import {
 } from '../../../../../../Extension/src/pages/options/components/UserRules/rule-parser';
 
 /**
- * Mirrors the `displayText` computation in `parseLine`: strips the `!off`
+ * Mirrors the `displayText` computation in `parseLine`: strips the `!off `
  * disabled marker or the leading comment marker (`!`/`#`) so tests build
  * `ParsedRuleLine` fixtures the same way the parser does.
  */
 const computeDisplayText = (text: string, isComment: boolean) => {
-    if (text.startsWith('!off')) {
-        return text.replace(/^!off\s*/, '');
+    if (text.startsWith('!off ')) {
+        return text.slice(5).trimStart();
     }
     if (isComment) {
         return text.replace(/^[!#]\s*/, '');
@@ -99,14 +100,32 @@ describe('parseRuleLines', () => {
         expect(lines[3]!.isComment).toBe(true);
     });
 
-    it('recognizes a disabled rule even with whitespace after the `!`', () => {
+    it('does NOT treat spaced variants as disabled rules', () => {
         const input = ['! off ||example.org^', '!  off ||example.com^'].join('\n');
         const lines = parseRuleLines(input);
-        expect(lines[0]!.isDisabled).toBe(true);
-        expect(lines[0]!.isComment).toBe(false);
-        expect(lines[0]!.displayText).toBe('||example.org^');
-        expect(lines[1]!.isDisabled).toBe(true);
-        expect(lines[1]!.displayText).toBe('||example.com^');
+        // Spaced variants are regular comments, not disabled rules.
+        expect(lines[0]!.isDisabled).toBe(false);
+        expect(lines[0]!.isComment).toBe(true);
+        expect(lines[0]!.displayText).toBe('off ||example.org^');
+        expect(lines[1]!.isDisabled).toBe(false);
+        expect(lines[1]!.isComment).toBe(true);
+        expect(lines[1]!.displayText).toBe('off ||example.com^');
+    });
+
+    it('still recognizes a strict !off marker with trailing space', () => {
+        const input = '!off ||example.org^';
+        const [line] = parseRuleLines(input);
+        expect(line!.isDisabled).toBe(true);
+        expect(line!.isComment).toBe(false);
+        expect(line!.displayText).toBe('||example.org^');
+    });
+
+    it('treats bare `!off` (no trailing space) as a comment, not a disabled rule', () => {
+        // `!off` alone has no rule content to disable, and lacks the required
+        // trailing space, so it is a regular comment.
+        const [line] = parseRuleLines('!off');
+        expect(line!.isDisabled).toBe(false);
+        expect(line!.isComment).toBe(true);
     });
 
     it('strips the leading marker from comment display text', () => {
@@ -366,5 +385,118 @@ describe('deleteLinesFromRules', () => {
 
     it('removing the only line yields an empty string', () => {
         expect(deleteLinesFromRules('||a.com^', [0])).toBe('');
+    });
+});
+
+describe('setRuleDisabled', () => {
+    it('adds the !off marker to disable an enabled rule', () => {
+        const text = '||example.org^\n||other.com^';
+        const result = setRuleDisabled(text, 0, true);
+        expect(result).toBe('!off ||example.org^\n||other.com^');
+    });
+
+    it('removes the !off marker to enable a disabled rule', () => {
+        const text = '!off ||example.org^\n||other.com^';
+        const result = setRuleDisabled(text, 0, false);
+        expect(result).toBe('||example.org^\n||other.com^');
+    });
+
+    it('is idempotent: disabling an already-disabled rule is a no-op', () => {
+        const text = '!off ||example.org^';
+        expect(setRuleDisabled(text, 0, true)).toBe('!off ||example.org^');
+    });
+
+    it('is idempotent: enabling an already-enabled rule is a no-op', () => {
+        const text = '||example.org^';
+        expect(setRuleDisabled(text, 0, false)).toBe('||example.org^');
+    });
+
+    it('preserves other lines, comments and blank lines exactly', () => {
+        const text = '! header\n\n||a.com^\n!off ||b.com^\n||c.com^';
+        const result = setRuleDisabled(text, 2, true);
+        expect(result).toBe('! header\n\n!off ||a.com^\n!off ||b.com^\n||c.com^');
+    });
+
+    it('preserves \\r\\n line endings on the toggled line and elsewhere', () => {
+        const text = '||a.com^\r\n||b.com^\r\n';
+        const result = setRuleDisabled(text, 0, true);
+        expect(result).toBe('!off ||a.com^\r\n||b.com^\r\n');
+    });
+
+    it('strips leading whitespace from the toggled line when disabling', () => {
+        const text = '   ||example.org^';
+        expect(setRuleDisabled(text, 0, true)).toBe('!off ||example.org^');
+    });
+
+    it('removes only the strict marker, leaving a spaced variant comment untouched', () => {
+        // '! off ||x^' is a comment under strict detection; enabling must NOT mutate it.
+        const text = '! off ||x^';
+        expect(setRuleDisabled(text, 0, false)).toBe('! off ||x^');
+    });
+
+    it('returns the original text when lineIndex is out of range', () => {
+        const text = '||a.com^';
+        expect(setRuleDisabled(text, 5, true)).toBe('||a.com^');
+    });
+});
+
+/**
+ * Structural signature of the rendered groups: per-group line index + kind +
+ * line count. The virtualizer uses `group.lineIndex` as its content-identity
+ * `getItemKey`, so the size cache maps heights to the correct row across search
+ * filter changes. This signature verifies the parser-level invariant that makes
+ * that work: toggling a rule (adding/removing the `!off` marker) changes only
+ * the line text — never line indices, group kinds, or line counts — so the
+ * cache correctly retains each row's measured height.
+ */
+const structuralSignature = (
+    groups: ReturnType<typeof groupLines>,
+    searchTerm = '',
+) => filterGroups(groups, searchTerm)
+    .map((g) => `${g.lineIndex}:${g.isComment ? 'c' : 'r'}:${g.lines.length}`)
+    .join('|');
+
+describe('toggle preserves list structure (virtualizer cache stays valid)', () => {
+    it('disabling then enabling a rule leaves the signature unchanged', () => {
+        const text = '! header line one\n! header line two\n||example.org^\n||block.com^';
+        const base = structuralSignature(groupLines(parseRuleLines(text)));
+
+        const disabled = setRuleDisabled(text, 3, true);
+        expect(disabled).not.toBe(text);
+        expect(structuralSignature(groupLines(parseRuleLines(disabled)))).toBe(base);
+
+        const reEnabled = setRuleDisabled(disabled, 3, false);
+        expect(reEnabled).toBe(text);
+        expect(structuralSignature(groupLines(parseRuleLines(reEnabled)))).toBe(base);
+    });
+
+    it('toggling the FIRST rule (right below a comment header) keeps the signature', () => {
+        // Reproduces the reported scenario: first rule after a long comment.
+        const text = '! header\n! more header\n||example.org^\n||second.com^';
+        const base = structuralSignature(groupLines(parseRuleLines(text)));
+
+        const toggled = setRuleDisabled(text, 2, true);
+        expect(structuralSignature(groupLines(parseRuleLines(toggled)))).toBe(base);
+    });
+
+    it('toggling a rule with \\r\\n line endings keeps the signature', () => {
+        const text = '! header\r\n||example.org^\r\n||second.com^\r\n';
+        const base = structuralSignature(groupLines(parseRuleLines(text)));
+
+        const toggled = setRuleDisabled(text, 1, true);
+        expect(structuralSignature(groupLines(parseRuleLines(toggled)))).toBe(base);
+    });
+
+    it('deleting or searching changes the signature (contrast: real relayout triggers)', () => {
+        const text = '! header\n||example.org^\n||block.com^';
+        const base = structuralSignature(groupLines(parseRuleLines(text)));
+
+        // Deleting the first rule shifts every subsequent line index.
+        const deleted = '! header\n||block.com^';
+        expect(structuralSignature(groupLines(parseRuleLines(deleted)))).not.toBe(base);
+
+        // Searching narrows the visible groups (count/indices change).
+        expect(structuralSignature(groupLines(parseRuleLines(text)), 'block'))
+            .not.toBe(base);
     });
 });

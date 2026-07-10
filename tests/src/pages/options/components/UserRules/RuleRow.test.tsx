@@ -479,5 +479,11 @@ describe('RuleRow', () => {
             expect(screen.getByLabelText('options_user_rules_edit_rule')).toHaveProperty('disabled', true);
             expect(screen.getByLabelText('options_user_rules_delete_rule')).toHaveProperty('disabled', true);
         });
+
+        it('disables the checkbox when disabled', () => {
+            render(<RuleRow group={makeGroup(['||a.com^'])} onToggle={vi.fn()} disabled />);
+
+            expect(screen.getByRole('checkbox')).toHaveProperty('disabled', true);
+        });
     });
 });

@@ -39,10 +39,12 @@ import {
 import { type DebouncedFunc } from 'lodash-es';
 
 import { UserRulesList } from '../../../../../../Extension/src/pages/options/components/UserRules/UserRulesList';
+import { logger } from '../../../../../../Extension/src/common/logger';
 
-const { getUserRulesEditorData, saveUserRules } = vi.hoisted(() => ({
+const { getUserRulesEditorData, saveUserRules, setUserRulesExportAvailableState } = vi.hoisted(() => ({
     getUserRulesEditorData: vi.fn(),
     saveUserRules: vi.fn(),
+    setUserRulesExportAvailableState: vi.fn(),
 }));
 
 const { useRuleHighlighter, HighlighterStatus } = vi.hoisted(() => ({
@@ -62,13 +64,22 @@ vi.mock('../../../../../../Extension/src/pages/services/messenger', () => ({
     },
 }));
 
+vi.mock('../../../../../../Extension/src/common/logger', () => ({
+    logger: {
+        error: vi.fn(),
+        warn: vi.fn(),
+        info: vi.fn(),
+        debug: vi.fn(),
+    },
+}));
+
 // Stub the editor store: the list now maintains `userRulesExportAvailable`
 // after each fetch (shared with the header menu). Mocking here also avoids
 // loading UserRulesEditorStore.js, which uses TS decorators that the vitest
 // plain-JS transform cannot parse.
 vi.mock('../../../../../../Extension/src/pages/common/components/UserRulesEditor/UserRulesEditorStore', () => ({
     userRulesEditorStore: React.createContext({
-        setUserRulesExportAvailableState: vi.fn(),
+        setUserRulesExportAvailableState,
     }),
 }));
 
@@ -281,6 +292,135 @@ describe('UserRulesList', () => {
         await waitFor(() => {
             expect(screen.queryByText('options_user_rules_highlight_loading')).toBeNull();
         });
+    });
+
+    it('disables a rule on checkbox click and saves the !off-prefixed text', async () => {
+        getUserRulesEditorData.mockResolvedValue({ userRules: '||example.org^' });
+        saveUserRules.mockResolvedValue(undefined);
+        render(<UserRulesList />);
+
+        await waitFor(() => {
+            expect(screen.getByText('||example.org^')).toBeTruthy();
+        });
+
+        const checkbox = screen.getByRole('checkbox', { name: '||example.org^' });
+        fireEvent.click(checkbox);
+
+        // Optimistic: checkbox now unchecked.
+        expect((checkbox as HTMLInputElement).checked).toBe(false);
+        // Saved text has the strict marker.
+        const saved = saveUserRules.mock.calls[0]![0] as string;
+        expect(saved).toBe('!off ||example.org^');
+    });
+
+    it('enables a disabled rule on checkbox click and removes the marker', async () => {
+        getUserRulesEditorData.mockResolvedValue({ userRules: '!off ||example.org^' });
+        saveUserRules.mockResolvedValue(undefined);
+        render(<UserRulesList />);
+
+        await waitFor(() => {
+            expect(screen.getByText('||example.org^')).toBeTruthy();
+        });
+
+        const checkbox = screen.getByRole('checkbox', { name: '||example.org^' });
+        fireEvent.click(checkbox);
+
+        expect((checkbox as HTMLInputElement).checked).toBe(true);
+        const saved = saveUserRules.mock.calls[0]![0] as string;
+        expect(saved).toBe('||example.org^');
+    });
+
+    it('does not render a checkbox on comment rows', async () => {
+        getUserRulesEditorData.mockResolvedValue({ userRules: '! my comment\n||example.org^' });
+        render(<UserRulesList />);
+
+        await waitFor(() => {
+            expect(screen.getByText('||example.org^')).toBeTruthy();
+        });
+
+        const checkboxes = screen.getAllByRole('checkbox', { name: '||example.org^' });
+        // One checkbox for the rule row only; the comment row has none.
+        expect(checkboxes).toHaveLength(1);
+    });
+
+    it('debounces saves: rapid on-off-on resolves to the final state', async () => {
+        getUserRulesEditorData.mockResolvedValue({ userRules: '||example.org^' });
+        saveUserRules.mockResolvedValue(undefined);
+        render(<UserRulesList />);
+
+        await waitFor(() => {
+            expect(screen.getByText('||example.org^')).toBeTruthy();
+        });
+
+        const checkbox = screen.getByRole('checkbox', { name: '||example.org^' });
+        // The test lodash mock invokes the debounced fn synchronously per call,
+        // so each click saves immediately. Assert net correctness instead:
+        // off -> on -> off ends disabled.
+        fireEvent.click(checkbox); // disable
+        fireEvent.click(checkbox); // enable
+        fireEvent.click(checkbox); // disable
+
+        const lastCall = saveUserRules.mock.calls.at(-1)![0] as string;
+        expect(lastCall).toBe('!off ||example.org^');
+    });
+
+    it('reverts the UI and logs on save failure', async () => {
+        getUserRulesEditorData.mockResolvedValue({ userRules: '||example.org^' });
+        saveUserRules.mockRejectedValue(new Error('boom'));
+        render(<UserRulesList />);
+
+        await waitFor(() => {
+            expect(screen.getByText('||example.org^')).toBeTruthy();
+        });
+
+        const checkbox = screen.getByRole('checkbox', { name: '||example.org^' });
+        fireEvent.click(checkbox);
+
+        // The optimistic uncheck reverts to checked once the save rejects.
+        await waitFor(() => {
+            expect((checkbox as HTMLInputElement).checked).toBe(true);
+        });
+        expect(logger.error).toHaveBeenCalledTimes(1);
+        expect((logger.error as unknown as { mock: { calls: unknown[][] } })
+            .mock.calls[0]![0]).toContain('[ext.UserRulesList]:');
+    });
+
+    it('does not revert a newer toggle when an older save fails', async () => {
+        let rejectFirstSave: (reason: Error) => void = () => {};
+        getUserRulesEditorData.mockResolvedValue({ userRules: '||example.org^' });
+        saveUserRules
+            .mockImplementationOnce(() => new Promise<void>((_resolve, reject) => {
+                rejectFirstSave = reject;
+            }))
+            .mockResolvedValueOnce(undefined);
+        render(<UserRulesList />);
+
+        await waitFor(() => {
+            expect(screen.getByText('||example.org^')).toBeTruthy();
+        });
+
+        const checkbox = screen.getByRole('checkbox', { name: '||example.org^' });
+        fireEvent.click(checkbox); // Disable; leave this save pending.
+        fireEvent.click(checkbox); // Enable; this is now the latest optimistic state.
+
+        await act(async () => {
+            rejectFirstSave(new Error('first save failed'));
+        });
+
+        await waitFor(() => {
+            expect((checkbox as HTMLInputElement).checked).toBe(true);
+        });
+        expect(saveUserRules).toHaveBeenCalledTimes(2);
+    });
+
+    it('updates export availability during an optimistic toggle from initial rules', async () => {
+        saveUserRules.mockResolvedValue(undefined);
+        render(<UserRulesList initialRules="||example.org^" />);
+
+        const checkbox = screen.getByRole('checkbox', { name: '||example.org^' });
+        fireEvent.click(checkbox);
+
+        expect(setUserRulesExportAvailableState).toHaveBeenLastCalledWith(true);
     });
 });
 

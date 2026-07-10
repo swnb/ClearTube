@@ -28,6 +28,12 @@ import { CommentMarker, CosmeticRuleSeparatorUtils } from '@adguard/agtree';
 export const LINE_TERMINATOR_RE = /\r\n|\r|\n/;
 
 /**
+ * `split` discards delimiters unless they are captured, so this wraps
+ * {@link LINE_TERMINATOR_RE} to retain original line terminators.
+ */
+const CAPTURING_LINE_TERMINATOR_RE = new RegExp(`(${LINE_TERMINATOR_RE.source})`);
+
+/**
  * Visual icon type for a rule list item.
  */
 export enum RuleIconType {
@@ -134,14 +140,51 @@ export interface RuleLineGroup {
 }
 
 /**
- * Matches the marker of a disabled rule (a rule the user has turned off).
- *
- * Flexible by design: optional whitespace is allowed after `!`, so `!off`,
- * `! off` and `!  off` are all recognized. The marker must be followed by
- * whitespace or the end of the line so that comments such as `!offer ...` are
- * not misdetected as disabled rules.
+ * Marker prepended to a rule to disable it.
  */
-const DISABLED_RULE_MARKER_RE = /^!\s*off(?=\s|$)/;
+const DISABLED_RULE_MARKER = '!off ';
+
+/**
+ * Rebuilds the user-rules text with the rule at {@link lineIndex} toggled to the
+ * requested disabled state: adds the {@link DISABLED_RULE_MARKER} to disable, or
+ * strips the matched strict marker to enable.
+ *
+ * @param rulesText Full user-rules text.
+ * @param lineIndex 0-based raw line index.
+ * @param disabled `true` to add the marker (disable), `false` to remove it (enable).
+ *
+ * @returns New user-rules text with the toggle applied, or the original text if
+ * the line index is out of range.
+ */
+export function setRuleDisabled(
+    rulesText: string,
+    lineIndex: number,
+    disabled: boolean,
+): string {
+    const parts = rulesText.split(CAPTURING_LINE_TERMINATOR_RE);
+    const linePosition = lineIndex * 2;
+    const line = parts[linePosition];
+
+    if (line === undefined) {
+        return rulesText;
+    }
+
+    const trimmed = line.trim();
+    if (disabled) {
+        if (trimmed.startsWith(DISABLED_RULE_MARKER)) {
+            return rulesText;
+        }
+        parts[linePosition] = `${DISABLED_RULE_MARKER}${trimmed}`;
+    } else {
+        // Strip the marker (and any extra whitespace after it). If the line is
+        // not a recognised disabled rule (e.g. `! off ...`), leave it untouched.
+        parts[linePosition] = trimmed.startsWith(DISABLED_RULE_MARKER)
+            ? trimmed.slice(DISABLED_RULE_MARKER.length).trimStart()
+            : trimmed;
+    }
+
+    return parts.join('');
+}
 
 /**
  * Exclusion (allowlist) rule marker prefix.
@@ -187,16 +230,15 @@ function isCommentLine(trimmedText: string): boolean {
 export function parseLine(text: string, lineIndex: number): ParsedRuleLine {
     const trimmedText = text.trim();
     const isBlank = trimmedText.length === 0;
-    const disabledMarkerMatch = isBlank ? null : trimmedText.match(DISABLED_RULE_MARKER_RE);
-    const isDisabled = disabledMarkerMatch !== null;
+    const isDisabled = !isBlank && trimmedText.startsWith(DISABLED_RULE_MARKER);
     // A disabled rule starts with `!`, but it is a rule (not a comment): it is
     // rendered as a rule row with an unchecked checkbox, and the marker is
     // stripped from the displayed/highlighted text.
     const isComment = !isBlank && !isDisabled && isCommentLine(trimmedText);
 
     let displayText = trimmedText;
-    if (disabledMarkerMatch) {
-        displayText = trimmedText.slice(disabledMarkerMatch[0].length).trimStart();
+    if (isDisabled) {
+        displayText = trimmedText.slice(DISABLED_RULE_MARKER.length).trimStart();
     } else if (isComment) {
         // Strip the single-character comment marker (`!` or `#`) for plain-text
         // display; the highlighter still receives the full text via trimmedText.

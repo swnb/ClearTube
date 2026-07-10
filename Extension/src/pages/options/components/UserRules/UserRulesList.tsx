@@ -48,6 +48,7 @@ import {
     filterGroups,
     groupLines,
     parseRuleLines,
+    setRuleDisabled,
 } from './rule-parser';
 import {
     ESTIMATED_ROW_HEIGHT_PX,
@@ -64,6 +65,12 @@ import styles from './UserRulesList.module.pcss';
  * Debounce delay in milliseconds for search input before applying the filter.
  */
 const SEARCH_DEBOUNCE_MS = 150;
+
+/**
+ * Debounce delay in milliseconds for persisting a rule enable/disable toggle
+ * to the background storage.
+ */
+const TOGGLE_SAVE_DEBOUNCE_MS = 300;
 
 /**
  * Read-only user rules list with a functional search box and "Create
@@ -125,11 +132,55 @@ export const UserRulesList: FC<{
         [],
     );
 
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const saveToggleDebounced = useCallback(
+        debounce((value: string, revertTo: string, mutationSeq: number) => {
+            // A newer local mutation supersedes this queued toggle, so only the
+            // latest optimistic text may be persisted or rolled back.
+            if (mutationSeq !== mutationSeqRef.current) {
+                return;
+            }
+            messenger.saveUserRules(value).catch((error: unknown) => {
+                logger.error(
+                    '[ext.UserRulesList]: Failed to save toggled user rules; reverting:',
+                    error,
+                );
+                if (mutationSeq === mutationSeqRef.current) {
+                    setUserRules(revertTo);
+                    setUserRulesExportAvailableState(revertTo.trim().length > 0);
+                }
+            });
+        }, TOGGLE_SAVE_DEBOUNCE_MS),
+        [],
+    );
+
+    /**
+     * Optimistically toggles a single rule's disabled state and persists the
+     * change. On save failure the UI reverts to the previous text and the
+     * error is logged.
+     *
+     * @param lineIndex Zero-based index of the raw line within the rules text.
+     * @param disabled Whether the rule should be disabled (marker added).
+     */
+    const handleToggleRuleDisabled = useCallback(
+        (lineIndex: number, disabled: boolean) => {
+            const prev = userRules;
+            const next = setRuleDisabled(prev, lineIndex, disabled);
+            const mutationSeq = mutationSeqRef.current + 1;
+            mutationSeqRef.current = mutationSeq;
+            setUserRules(next);
+            setUserRulesExportAvailableState(next.trim().length > 0);
+            saveToggleDebounced(next, prev, mutationSeq);
+        },
+        [userRules, saveToggleDebounced, setUserRulesExportAvailableState],
+    );
+
     useEffect(() => {
         return () => {
             setSearchTermDebounced.cancel();
+            saveToggleDebounced.cancel();
         };
-    }, [setSearchTermDebounced]);
+    }, [setSearchTermDebounced, saveToggleDebounced]);
 
     useEffect(() => {
         // When initial rules are provided (optimistic Edit → View transition),
@@ -206,6 +257,10 @@ export const UserRulesList: FC<{
     const virtualizer = useVirtualizer({
         count: ruleGroups.length,
         getScrollElement: () => scrollAreaRef.current,
+        getItemKey: useCallback(
+            (index: number) => ruleGroups[index]?.lineIndex ?? index,
+            [ruleGroups],
+        ),
         estimateSize: useCallback(
             (index: number) => {
                 const group = ruleGroups[index];
@@ -223,23 +278,6 @@ export const UserRulesList: FC<{
                     return commentTextHeight + ROW_PADDING_PX;
                 }
                 return ESTIMATED_ROW_HEIGHT_PX;
-            },
-            [ruleGroups],
-        ),
-        // Stable, content-based keys keep each row's measured size attached to
-        // the row itself rather than to its position.
-        getItemKey: useCallback(
-            (index: number) => {
-                const group = ruleGroups[index];
-                if (!group) {
-                    return index;
-                }
-                // Prefix with the source line index to disambiguate groups with
-                // identical content (e.g. the same rule twice, or identical
-                // comment blocks). Content alone would collide and trigger
-                // React's duplicate-key warning plus virtualizer mismeasurement.
-                const content = group.lines.map((line) => line.trimmedText).join('\n');
-                return `${group.lineIndex}:${content}`;
             },
             [ruleGroups],
         ),
@@ -423,6 +461,7 @@ export const UserRulesList: FC<{
                                     onEdit={handleEditRequest}
                                     onDelete={handleDeleteRequest}
                                     disabled={disabled || isSaving}
+                                    onToggle={handleToggleRuleDisabled}
                                 />
                             </div>
                         );

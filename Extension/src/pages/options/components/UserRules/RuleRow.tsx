@@ -67,6 +67,13 @@ interface RuleRowProps {
     highlightHtml?: RuleHtmlRenderer;
 
     /**
+     * Toggle handler invoked when the rule's checkbox state changes. Receives the
+     * raw line index of the toggled rule and the new disabled state
+     * (`true` = rule was turned off).
+     */
+    onToggle?: (lineIndex: number, disabled: boolean) => void;
+
+    /**
      * Invoked with this row's group when the Edit button is clicked.
      */
     onEdit?: (group: RuleLineGroup) => void;
@@ -86,7 +93,8 @@ interface RuleRowProps {
  * Renders a single rule or comment block as a list row.
  *
  * Comment groups render a comment icon and all comment lines stacked vertically.
- * Rule groups render a non-functional checkbox, a rule-type icon, and the rule text.
+ * Rule groups render a checkbox to toggle the rule on/off, a rule-type icon, and
+ * the rule text.
  *
  * Memoized: the virtualizer re-renders {@link UserRulesList} on every scroll
  * range change, but each row's props (`group` from a memoized list, the
@@ -104,6 +112,7 @@ export const RuleRow = React.memo(({
     highlightHtml,
     onEdit,
     onDelete,
+    onToggle,
     disabled = false,
 }: RuleRowProps) => {
     const { isComment, lines } = group;
@@ -212,13 +221,20 @@ export const RuleRow = React.memo(({
         return null;
     }
     const ruleIconType = classifyRule(ruleLine.displayText);
+    const { isDisabled, lineIndex } = ruleLine;
+
+    const handleToggle = () => {
+        onToggle?.(lineIndex, !isDisabled);
+    };
 
     return (
-        <div className={styles.row}>
+        <div className={classNames(styles.row, isDisabled && styles.disabledRule)}>
             <div className={styles.rule}>
                 <input
                     type="checkbox"
-                    defaultChecked={!ruleLine.isDisabled}
+                    checked={!isDisabled}
+                    onChange={onToggle ? handleToggle : undefined}
+                    disabled={disabled || onToggle === undefined}
                     className={styles.checkbox}
                     aria-label={ruleLine.displayText}
                 />
