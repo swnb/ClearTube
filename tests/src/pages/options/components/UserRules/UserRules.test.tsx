@@ -372,7 +372,7 @@ describe('UserRules view/edit toggle', () => {
 
         fireEvent.click(viewButton()); // list -> editor
 
-        expect(messenger.setEditorStorageContent).toHaveBeenCalledWith(null);
+        expect(messenger.setEditorStorageContent).toHaveBeenCalledWith('');
         expect(screen.getByTestId('user-rules-editor')).toBeTruthy();
     });
 

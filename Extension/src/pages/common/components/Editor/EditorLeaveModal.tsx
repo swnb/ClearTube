@@ -30,7 +30,7 @@ import { noop } from 'lodash-es';
 import { ConfirmModal } from '../ConfirmModal';
 import { translator } from '../../../../common/translators/translator';
 
-export type EditorLeaveModalProps = {
+type EditorLeaveModalProps = {
     /**
      * Title of modal.
      */
@@ -69,11 +69,7 @@ const EditorLeaveModalView = ({
     isOpen,
     onConfirm,
     onCancel,
-}: Required<Pick<EditorLeaveModalProps, 'title' | 'subtitle'>> & {
-    isOpen: boolean;
-    onConfirm?: () => void;
-    onCancel?: () => void;
-}) => {
+}: EditorLeaveModalProps) => {
     if (!isOpen) {
         return null;
     }

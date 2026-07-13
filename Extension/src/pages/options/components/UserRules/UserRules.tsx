@@ -39,7 +39,7 @@ import { UserRulesEditor } from '../../../common/components/UserRulesEditor';
 import { userRulesEditorStore } from '../../../common/components/UserRulesEditor/UserRulesEditorStore';
 import { EditorLeaveModal } from '../../../common/components/Editor';
 import { SavingFSMState } from '../../../common/components/Editor/savingFSM';
-import { ViewMode } from '../../../common/components/UserRulesEditor/view-mode';
+import { type ViewModeValue, ViewMode } from '../../../common/components/UserRulesEditor/view-mode';
 
 import { UserRulesSwitcher } from './UserRulesSwitcher';
 import { UserScriptsApiWarningForUserRules } from './UserScriptsApiWarningForUserRules';
@@ -67,7 +67,7 @@ const UserRules = observer(() => {
     const isFullscreenOpen = settingsStore.isFullscreenUserRulesEditorOpen;
     const isListView = viewMode === ViewMode.List;
 
-    const setViewMode = useCallback((mode) => {
+    const setViewMode = useCallback((mode: ViewModeValue) => {
         settingsStore.setUserRulesViewMode(mode);
     }, [settingsStore]);
 
@@ -91,7 +91,7 @@ const UserRules = observer(() => {
      */
     const handleToggleViewMode = useCallback(() => {
         if (viewMode === ViewMode.List) {
-            messenger.setEditorStorageContent(null);
+            messenger.setEditorStorageContent('');
             setViewMode(ViewMode.Editor);
             return;
         }
@@ -136,7 +136,7 @@ const UserRules = observer(() => {
         // Discard any stale dirty editor state — same semantics as
         // handleToggleViewMode when switching List → Editor.
         editorStore.setUserRulesEditorContentChangedState(false);
-        await messenger.setEditorStorageContent(null);
+        await messenger.setEditorStorageContent('');
 
         const { content } = await messenger.getUserRules();
         // Guarantee a trailing empty line to type into (editor lines are 1-based).
@@ -154,9 +154,9 @@ const UserRules = observer(() => {
     /**
      * Opens the editor with the cursor on the given rule's line.
      *
-     * @param {number} lineIndex 0-based source line index of the rule to edit.
+     * @param lineIndex 0-based source line index of the rule to edit.
      */
-    const handleEditRule = useCallback(async (lineIndex) => {
+    const handleEditRule = useCallback(async (lineIndex: number) => {
         // Discard any stale dirty editor state — same semantics as
         // handleToggleViewMode when switching List → Editor.
         editorStore.setUserRulesEditorContentChangedState(false);
@@ -164,7 +164,7 @@ const UserRules = observer(() => {
         // Clear any stale editor storage so the editor loads the current rules,
         // then position the cursor at the end of the rule's line (editor lines
         // are 1-based; ch is clamped to the line length by setCursor).
-        await messenger.setEditorStorageContent(null);
+        await messenger.setEditorStorageContent('');
         editorStore.setCursorPosition({ line: lineIndex + 1, ch: Number.MAX_SAFE_INTEGER });
         setViewMode(ViewMode.Editor);
     }, [editorStore, setViewMode]);

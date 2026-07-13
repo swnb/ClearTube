@@ -892,7 +892,7 @@
         "message": "Your rules for blocking and unblocking ads or entire websites"
     },
     "options_user_rules_empty_placeholder": {
-        "message": "You have no custom rules yet"
+        "message": "No rules yet"
     },
     "options_user_rules_search_placeholder": {
         "message": "Search"

@@ -128,6 +128,12 @@ export const Icons = () => {
             <symbol id="user-rules" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                 <path fill="none" stroke="#67b279" d="m4.379 19 5-13M8.379 19l5-13M18.5 7v5M20.664 8.25l-4.33 2.5M20.664 10.75l-4.33-2.5" />
             </symbol>
+
+            <symbol id="no-rules-yet" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+                <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M43.837 12h-24.45a3.78 3.78 0 0 0-3.78 3.78v32.64a3.78 3.78 0 0 0 3.78 3.78h24.45a3.78 3.78 0 0 0 3.78-3.78V15.78a3.78 3.78 0 0 0-3.78-3.78" />
+                <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="m15.607 18.43-8.29 1.56a2.856 2.856 0 0 0-2.27 3.32l4.54 24.11a2.83 2.83 0 0 0 3.31 2.26l2.78-.52M47.537 49.16l2.78.52c1.54.29 3.02-.72 3.31-2.26l4.54-24.11c.28-1.54-.73-3.03-2.27-3.32l-8.29-1.56" />
+                <path fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" d="M37 27 27 37M27 27l10 10" />
+            </symbol>
         </svg>
     );
 };

@@ -421,7 +421,12 @@ export const UserRulesList: FC<{
 
             return (
                 <div className={styles.placeholder}>
-                    {translator.getMessage('options_user_rules_empty_placeholder')}
+                    <Icon
+                        id="#no-rules-yet"
+                        className="icon--48 icon--gray-default"
+                        aria-hidden="true"
+                    />
+                    <div>{translator.getMessage('options_user_rules_empty_placeholder')}</div>
                 </div>
             );
         }

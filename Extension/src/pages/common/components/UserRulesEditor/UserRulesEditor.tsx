@@ -19,6 +19,9 @@
  */
 
 import React, {
+    type ChangeEvent,
+    type MouseEvent,
+    type ReactNode,
     useContext,
     useEffect,
     useRef,
@@ -32,7 +35,12 @@ import { Editor, EditorLeaveModal } from '../Editor';
 import { translator } from '../../../../common/translators/translator';
 import { Checkbox } from '../ui/Checkbox';
 import { messenger } from '../../../services/messenger';
-import { TelemetryEventName, TelemetryScreenName } from '../../../../common/telemetry';
+import {
+    TelemetryEventName,
+    TelemetryScreenName,
+    type TelemetryActionToScreenMap,
+} from '../../../../common/telemetry';
+import { type Settings, SettingOption } from '../../../../background/schema/settings';
 import { NotifierType } from '../../../../common/constants';
 import { mergeImportedRules } from '../../../../common/utils/user-rules';
 import { getFirstNonDisabledElement } from '../../utils/dom';
@@ -42,8 +50,9 @@ import { exportData, ExportTypes } from '../../utils/export';
 import { addMinDelayLoader } from '../helpers';
 import { FILE_WRONG_EXTENSION_CAUSE } from '../../constants';
 import { usePreventUnload } from '../../hooks/usePreventUnload';
-import { NotificationType } from '../../types';
+import { type NotificationParams, NotificationType } from '../../types';
 import { SavingFSMState } from '../Editor/savingFSM';
+import { type EditorHandle } from '../Editor/editor-handle';
 import { SavingErrorMessage } from '../SavingButton';
 
 import { ToggleWrapButton } from './ToggleWrapButton';
@@ -54,20 +63,48 @@ import { userRulesEditorStore } from './UserRulesEditorStore';
 import theme from '../../styles/theme';
 
 /**
- * This module is placed in the common directory because it is used in the options page
- * and fullscreen-user-rules page.
- *
- * @param {object} props Component props.
- * @param {boolean} [props.fullscreen] Whether the editor is in fullscreen mode.
- * @param {Function} props.setShowLoader Callback to toggle the loader overlay.
- * @param {Function} props.addNotification Callback to add a notification.
- * @param {Function} props.updateSetting Callback to update a setting.
- * @param {Function} props.checkLimitations Callback to check MV3 rule limitations.
- * @param {Function} props.sendTelemetryCustomEvent Callback to send a telemetry event.
- * @param {React.ReactNode} [props.extraIcons] Optional extra icon buttons rendered in the
- * editor's actions bar (before the fullscreen toggle), e.g. the fullscreen page's
- * "switch to list" button.
+ * Props for the UserRulesEditor component.
  */
+type UserRulesEditorProps = {
+    /**
+     * Whether the editor is in fullscreen mode.
+     */
+    fullscreen?: boolean;
+
+    /**
+     * Callback to toggle the loader overlay.
+     */
+    setShowLoader: (value: boolean) => void;
+
+    /**
+     * Callback to add a notification.
+     */
+    addNotification: (params: NotificationParams) => void;
+
+    /**
+     * Callback to update a boolean setting.
+     */
+    updateSetting: <T extends SettingOption>(settingId: T, value: Settings[T]) => Promise<void>;
+
+    /**
+     * Callback to check MV3 rule limitations.
+     */
+    checkLimitations: () => Promise<void>;
+
+    /**
+     * Callback to send a telemetry event.
+     */
+    sendTelemetryCustomEvent: (
+        eventName: TelemetryEventName,
+        screenName: TelemetryActionToScreenMap[TelemetryEventName],
+    ) => Promise<void>;
+
+    /**
+     * Optional extra icon buttons rendered before the fullscreen toggle.
+     */
+    extraIcons?: ReactNode;
+};
+
 export const UserRulesEditor = observer(({
     fullscreen,
     setShowLoader,
@@ -75,13 +112,21 @@ export const UserRulesEditor = observer(({
     updateSetting,
     checkLimitations,
     sendTelemetryCustomEvent,
-    extraIcons = /** @type {React.ReactNode} */ (null),
-}) => {
+    extraIcons = null,
+}: UserRulesEditorProps) => {
     const store = useContext(userRulesEditorStore);
 
-    const editorRef = useRef(null);
-    const inputRef = useRef(null);
-    const actionsRef = useRef(null);
+    const editorRef = useRef<EditorHandle | null>(null);
+    const inputRef = useRef<HTMLInputElement | null>(null);
+    const actionsRef = useRef<HTMLDivElement | null>(null);
+
+    const getEditor = (): EditorHandle => {
+        if (!editorRef.current) {
+            throw new Error('User rules editor is not initialized.');
+        }
+
+        return editorRef.current;
+    };
 
     const switchId = store.userFilterEnabledSettingId;
     const switchTitleId = `${switchId}-title`;
@@ -131,7 +176,7 @@ export const UserRulesEditor = observer(({
         (async () => {
             let editorContent = await messenger.getEditorStorageContent();
             // clear editor content from storage after reading it
-            await messenger.setEditorStorageContent(null);
+            await messenger.setEditorStorageContent('');
             let resetInfoThatContentChanged = false;
 
             if (!editorContent) {
@@ -187,7 +232,7 @@ export const UserRulesEditor = observer(({
                 }
             }
             store.setUserRulesEditorContentChangedState(false);
-            await messenger.setEditorStorageContent(null);
+            await messenger.setEditorStorageContent('');
         }
 
         // disable or enable export button
@@ -239,17 +284,24 @@ export const UserRulesEditor = observer(({
             const beforeUnloadListener = async () => {
                 if (store.userRulesEditorContentChanged) {
                     // send content to the storage only before switching editors
-                    const content = editorRef.current.getValue();
-                    await messenger.setEditorStorageContent(content);
+                    const content = editorRef.current?.getValue();
+                    if (content !== undefined) {
+                        await messenger.setEditorStorageContent(content);
+                    }
                 }
             };
             window.addEventListener('beforeunload', beforeUnloadListener);
+
+            return () => {
+                window.removeEventListener('beforeunload', beforeUnloadListener);
+            };
         }
+        return undefined;
     }, [store.userRulesEditorContentChanged, fullscreen]);
 
     // set initial wrap mode
     useEffect(() => {
-        editorRef.current?.setWrap(store.userRulesEditorWrapState);
+        editorRef.current?.setWrap(Boolean(store.userRulesEditorWrapState));
     }, [store.userRulesEditorWrapState]);
 
     const isSaving = store.savingUserRulesState === SavingFSMState.Saving;
@@ -263,7 +315,7 @@ export const UserRulesEditor = observer(({
      *
      * @param userRules User rules content.
      */
-    const saveUserRules = async (userRules) => {
+    const saveUserRules = async (userRules: string): Promise<void> => {
         sendTelemetryCustomEvent(
             TelemetryEventName.UserRulesSaveClick,
             TelemetryScreenName.UserRulesScreen,
@@ -286,22 +338,26 @@ export const UserRulesEditor = observer(({
         store.setCursorPosition(null);
     };
 
-    const inputChangeHandler = async (event) => {
+    const inputChangeHandler = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
         event.persist();
-        const file = event.target.files[0];
+        const [file] = event.target.files ?? [];
 
         try {
+            if (!file) {
+                return;
+            }
+
             const rawNewRules = await handleFileUpload(file, 'txt');
 
             if (rawNewRules.trim().length === 0) {
                 return;
             }
 
-            const oldRulesString = editorRef.current.getValue();
+            const oldRulesString = getEditor().getValue();
             const { merged, addedCount } = mergeImportedRules(oldRulesString, rawNewRules);
 
             if (addedCount > 0 && oldRulesString !== merged) {
-                editorRef.current.setValue(merged);
+                getEditor().setValue(merged);
 
                 await saveUserRules(merged);
             }
@@ -315,7 +371,7 @@ export const UserRulesEditor = observer(({
             } else {
                 addNotification({
                     type: NotificationType.Error,
-                    text: translator('options_popup_import_error_file_description'),
+                    text: translator.getMessage('options_popup_import_error_file_description'),
                 });
             }
         }
@@ -324,8 +380,8 @@ export const UserRulesEditor = observer(({
         event.target.value = '';
     };
 
-    const importClickHandler = useCallback((e) => {
-        e.preventDefault();
+    const importClickHandler = useCallback((event: MouseEvent<HTMLButtonElement>) => {
+        event.preventDefault();
 
         sendTelemetryCustomEvent(
             TelemetryEventName.UserRulesImportClick,
@@ -339,16 +395,16 @@ export const UserRulesEditor = observer(({
         inputRef.current.click();
     }, [sendTelemetryCustomEvent]);
 
-    const saveClickHandler = async () => {
+    const saveClickHandler = async (): Promise<void> => {
         if (!store.userRulesEditorContentChanged) {
             return;
         }
 
-        const value = editorRef.current.getValue();
+        const value = getEditor().getValue();
         await saveUserRules(value);
     };
 
-    const editorChangeHandler = async (value) => {
+    const editorChangeHandler = async (value: string): Promise<void> => {
         const { content } = await messenger.getUserRules();
         store.setUserRulesEditorContentChangedState(content !== value);
     };
@@ -375,8 +431,7 @@ export const UserRulesEditor = observer(({
     // Wrap mode is applied in-place via the `useEffect` above using CM6 compartment
     // reconfiguration, so the editor is not destroyed and unsaved content is preserved.
     const toggleWrap = async () => {
-        const toggledWrapMode = !store.userRulesEditorWrapState;
-        await store.toggleUserRulesEditorWrapMode(toggledWrapMode);
+        await store.toggleUserRulesEditorWrapMode();
         await checkLimitations();
     };
 
@@ -388,32 +443,40 @@ export const UserRulesEditor = observer(({
         }
     };
 
-    const openEditorFullscreen = async () => {
+    const openEditorFullscreen = async (): Promise<void> => {
         // send dirty content to the storage only before switching editors
         if (store.userRulesEditorContentChanged) {
-            const content = editorRef.current.getValue();
+            const content = getEditor().getValue();
             await messenger.setEditorStorageContent(content);
         }
 
         await messenger.openFullscreenUserRules();
     };
 
-    const closeEditorFullscreen = async () => {
+    const closeEditorFullscreen = async (): Promise<void> => {
         // send dirty content to the storage only before switching editors
         if (store.userRulesEditorContentChanged) {
-            const content = editorRef.current.getValue();
+            const content = getEditor().getValue();
             await messenger.setEditorStorageContent(content);
         }
 
         window.close();
     };
 
-    const updateSettingWithLimitCheck = async (settingId, value) => {
+    const updateSettingWithLimitCheck = async (
+        settingId: SettingOption.UserFilterEnabled,
+        value: boolean,
+    ): Promise<void> => {
         await updateSetting(settingId, value);
         await checkLimitations();
     };
 
-    const handleUserRulesToggle = async ({ id, data }) => {
+    const handleUserRulesToggle = async ({ id, data }: { id: string | number; data: boolean }): Promise<void> => {
+        if (id !== SettingOption.UserFilterEnabled) {
+            logger.error('[ext.UserRulesEditor]: unsupported setting:', id);
+            return;
+        }
+
         await addMinDelayLoader(
             setShowLoader,
             updateSettingWithLimitCheck,
@@ -464,6 +527,7 @@ export const UserRulesEditor = observer(({
                                     id={switchId}
                                     handler={handleUserRulesToggle}
                                     value={store.userFilterEnabled}
+                                    label=""
                                     className="checkbox__label--actions"
                                     labelId={switchTitleId}
                                 />
@@ -512,7 +576,7 @@ export const UserRulesEditor = observer(({
                 <div className="actions--grid actions--icons">
                     <ToggleWrapButton onClick={toggleWrap} />
                     {extraIcons}
-                    <ToggleFullscreenButton fullscreen={fullscreen} onClick={toggleFullscreen} />
+                    <ToggleFullscreenButton fullscreen={Boolean(fullscreen)} onClick={toggleFullscreen} />
                 </div>
             </div>
         </>
