@@ -29,7 +29,7 @@ import React, {
 } from 'react';
 
 import classNames from 'classnames';
-import { useVirtualizer } from '@tanstack/react-virtual';
+import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { debounce } from 'lodash-es';
 
 import { translator } from '../../../../common/translators/translator';
@@ -189,8 +189,6 @@ export const UserRulesList: FC<{
             return;
         }
 
-        // FIXME (AG-54949): Make sure we can handle big amount of rules e.g. 100k+ rules.
-        // This would require chunk fetch from background and possibly other optimizations.
         const fetchUserRules = async () => {
             try {
                 const { userRules: rules } = await messenger.getUserRulesEditorData();
@@ -251,12 +249,35 @@ export const UserRulesList: FC<{
         [groups, debouncedSearchTerm],
     );
 
-    const scrollAreaRef = useRef<HTMLDivElement>(null);
+    const listRef = useRef<HTMLDivElement | null>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
 
-    const virtualizer = useVirtualizer({
+    // The options page scrolls at the document level (body.options), so the
+    // list container is never a bounded scroll viewport. A window virtualizer
+    // is therefore required: an element virtualizer would treat the full-height
+    // container as its viewport and mount every row, freezing the page on large
+    // rule sets (tens of thousands of rules).
+    const [, bumpListVersion] = useState(0);
+    const setListRef = useCallback((node: HTMLDivElement | null) => {
+        listRef.current = node;
+        // Force one re-render whenever the list element (re)mounts: the render
+        // that mounted it happened before the ref was attached, so scrollMargin
+        // below was computed as 0 on that render.
+        if (node) {
+            bumpListVersion((version) => version + 1);
+        }
+    }, []);
+
+    // Document-relative top offset of the list, recomputed on every render so
+    // layout changes above the list (e.g. warnings appearing) keep row offsets
+    // accurate.
+    const scrollMargin = listRef.current
+        ? listRef.current.getBoundingClientRect().top + window.scrollY
+        : 0;
+
+    const virtualizer = useWindowVirtualizer({
         count: ruleGroups.length,
-        getScrollElement: () => scrollAreaRef.current,
+        scrollMargin,
         getItemKey: useCallback(
             (index: number) => ruleGroups[index]?.lineIndex ?? index,
             [ruleGroups],
@@ -435,8 +456,8 @@ export const UserRulesList: FC<{
 
         return (
             <div
-                ref={scrollAreaRef}
-                className={styles.scrollArea}
+                ref={setListRef}
+                className={styles.listArea}
             >
                 <div
                     className={styles.virtualList}
@@ -456,8 +477,9 @@ export const UserRulesList: FC<{
                                 data-index={virtualItem.index}
                                 ref={virtualizer.measureElement}
                                 className={styles.virtualRow}
-                                // Per-item offset is computed by the virtualizer at runtime.
-                                style={{ transform: `translateY(${virtualItem.start}px)` }}
+                                // Item offsets are document-relative for a window
+                                // virtualizer, so subtract the list's own offset.
+                                style={{ transform: `translateY(${virtualItem.start - scrollMargin}px)` }}
                             >
                                 <RuleRow
                                     group={group}

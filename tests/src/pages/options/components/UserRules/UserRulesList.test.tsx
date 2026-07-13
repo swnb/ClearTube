@@ -120,7 +120,7 @@ vi.mock('lodash-es', async () => {
 
 // Render all items synchronously (no real measurement needed for assertions).
 vi.mock('@tanstack/react-virtual', () => ({
-    useVirtualizer: ({ count }: { count: number }) => ({
+    useWindowVirtualizer: ({ count }: { count: number }) => ({
         getTotalSize: () => count * 44,
         getVirtualItems: () => Array.from({ length: count }, (_, index) => ({
             index,
