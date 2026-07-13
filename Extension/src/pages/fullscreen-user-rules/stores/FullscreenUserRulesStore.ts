@@ -111,18 +111,6 @@ export class FullscreenUserRulesStore {
     }
 
     /**
-     * Setting ID for user filter enabled toggle.
-     */
-    @computed
-    get userFilterEnabledSettingId(): SettingOption.UserFilterEnabled | null {
-        if (!this.settings) {
-            logger.debug('[ext.FullscreenUserRulesStore.userFilterEnabledSettingId]: settings is not initialized yet');
-            return null;
-        }
-        return this.settings.names.UserFilterEnabled;
-    }
-
-    /**
      * Sets the loader visibility state.
      *
      * @param value Loader visibility state.

@@ -37,7 +37,7 @@ import {
 import { logger } from '../../../../common/logger';
 import { sleep } from '../../../../common/sleep-utils';
 import { UserAgent } from '../../../../common/user-agent';
-import { type SettingOption, type Settings } from '../../../../background/schema/settings';
+import { SettingOption, type Settings } from '../../../../background/schema/settings';
 import { type GetOptionsDataResponse } from '../../../../background/services/settings';
 import { type CustomFilterSubscriptionData } from '../../../../common/messages/constants';
 import { type FilterMetadata } from '../../../../background/api/filters/main';
@@ -1003,18 +1003,16 @@ export abstract class SettingsStoreCommon {
         return this.fullscreenUserRulesEditorIsOpen;
     }
 
-    @computed
-    get userFilterEnabledSettingId(): SettingOption.UserFilterEnabled | null {
-        if (!this.settings) {
-            logger.debug('[ext.SettingsStoreCommon.userFilterEnabledSettingId]: settings is not initialized yet');
-            return null;
-        }
-        return this.settings.names.UserFilterEnabled;
-    }
+    /**
+     * Setting id for the user filter enabled toggle. `SettingsData.names` is
+     * the static {@link SettingOption} enum, so the id does not depend on the
+     * loaded settings and is always available.
+     */
+    readonly userFilterEnabledSettingId = SettingOption.UserFilterEnabled;
 
     @computed
     get userFilterEnabled(): boolean | null {
-        if (!this.settings || !this.userFilterEnabledSettingId) {
+        if (!this.settings) {
             logger.debug('[ext.SettingsStoreCommon.userFilterEnabled]: settings is not initialized yet');
             return null;
         }

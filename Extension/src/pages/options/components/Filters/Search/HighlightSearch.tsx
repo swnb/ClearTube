@@ -29,11 +29,22 @@ import './search.pcss';
 
 const highlightClass = 'filter__search';
 
-const HighlightSearch = observer(({ string }) => {
+/**
+ * Props for the {@link HighlightSearch} component.
+ */
+type HighlightSearchProps = {
+    /**
+     * The text to render, highlighting occurrences of the current search input.
+     */
+    string: string;
+};
+
+const HighlightSearch = observer(({ string }: HighlightSearchProps) => {
     const { settingsStore: { searchInput } } = useContext(rootStore);
 
     if (searchInput.length === 0 || !containsIgnoreCase(string, searchInput)) {
-        return string;
+        // eslint-disable-next-line react/jsx-no-useless-fragment
+        return <>{string}</>;
     }
 
     return <Highlight text={string} term={searchInput} highlightClassName={highlightClass} />;

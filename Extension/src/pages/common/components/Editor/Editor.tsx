@@ -19,6 +19,7 @@
  */
 
 import React, {
+    type MutableRefObject,
     useState,
     useEffect,
     useRef,
@@ -40,7 +41,7 @@ import { logger } from '../../../../common/logger';
 import { UserAgent } from '../../../../common/user-agent';
 import { MOBILE_BREAKPOINT_PX } from '../../constants';
 
-import { createDeferredEditorHandle } from './editor-handle';
+import { createDeferredEditorHandle, type EditorHandle } from './editor-handle';
 import { adguardHighlightStyle, adguardTheme } from './adguard-theme';
 
 import './editor.pcss';
@@ -54,7 +55,23 @@ const getOculusClass = () => {
     return UserAgent.isOculus ? 'oculus-browser' : '';
 };
 
-const DEFAULT_EDITOR_SIZE = {
+/**
+ * Persisted editor container size. Defaults are CSS strings; sizes saved by
+ * the ResizeObserver are numbers (interpreted as pixels by React).
+ */
+type EditorSize = {
+    /**
+     * Container width.
+     */
+    width: string | number;
+
+    /**
+     * Container height.
+     */
+    height: string | number;
+};
+
+const DEFAULT_EDITOR_SIZE: EditorSize = {
     width: '618px',
     height: '300px',
 };
@@ -62,6 +79,62 @@ const DEFAULT_EDITOR_SIZE = {
 const EDITOR_PADDING = 26;
 
 const EDITOR_PLACEHOLDER = 'example.com';
+
+/**
+ * Props for the {@link Editor} component.
+ */
+type EditorProps = {
+    /**
+     * Unique editor name, used as part of the size persistence storage key.
+     */
+    name: string;
+
+    /**
+     * Ref that receives the imperative {@link EditorHandle}.
+     */
+    editorRef: MutableRefObject<EditorHandle | null>;
+
+    /**
+     * Called with the whole document content on every document change.
+     */
+    onChange?: (value: string) => void;
+
+    /**
+     * Whether the editor is rendered in fullscreen mode.
+     */
+    fullscreen?: boolean;
+
+    /**
+     * Whether to enable syntax highlighting of the rules. Captured once at
+     * mount, not reactive.
+     */
+    highlightRules?: boolean;
+
+    /**
+     * Whether the persisted editor size should be reset to the default one.
+     */
+    shouldResetSize?: boolean;
+
+    /**
+     * Called on the save hotkey (Ctrl/Cmd+S).
+     */
+    onSave?: () => void;
+
+    /**
+     * Called when Escape is pressed (unless the search panel is open).
+     */
+    onExit?: () => void;
+
+    /**
+     * Whether the editor is read-only.
+     */
+    readOnly?: boolean;
+
+    /**
+     * Whether line wrapping is enabled.
+     */
+    wrapEnabled?: boolean;
+};
 
 const Editor = ({
     name,
@@ -74,14 +147,23 @@ const Editor = ({
     onExit,
     readOnly = false,
     wrapEnabled = false,
-}) => {
+}: EditorProps) => {
     const SIZE_STORAGE_KEY = `${name}_editor-size`;
     const editorStorageSize = localStorage.getItem(SIZE_STORAGE_KEY);
-    const [size, setSize] = useState(JSON.parse(editorStorageSize) || DEFAULT_EDITOR_SIZE);
+    const [size, setSize] = useState<EditorSize>(() => {
+        if (!editorStorageSize) {
+            return DEFAULT_EDITOR_SIZE;
+        }
+        try {
+            return JSON.parse(editorStorageSize) || DEFAULT_EDITOR_SIZE;
+        } catch (e) {
+            return DEFAULT_EDITOR_SIZE;
+        }
+    });
 
-    const nodeRef = useRef(null);
-    const containerRef = useRef(null);
-    const viewRef = useRef(null);
+    const nodeRef = useRef<HTMLTextAreaElement>(null);
+    const containerRef = useRef<HTMLDivElement>(null);
+    const viewRef = useRef<EditorView | null>(null);
 
     // Keep the latest callback props in a ref so the mount-once effect's
     // keymap and initEditor callbacks never close over stale values. This is
@@ -96,7 +178,7 @@ const Editor = ({
                 setSize(JSON.parse(editorStorageSize));
             } catch (e) {
                 setSize(DEFAULT_EDITOR_SIZE);
-                logger.debug('[ext.Editor]: failed to parse editor size from storage: ', e.message);
+                logger.debug('[ext.Editor]: failed to parse editor size from storage: ', e);
             }
         }
     }, [editorStorageSize]);
@@ -149,7 +231,13 @@ const Editor = ({
     // component's lifetime; a future caller needing to toggle highlighting at
     // runtime must remount the editor (e.g. via `key`) instead.
     useEffect(() => {
-        let view;
+        const node = nodeRef.current;
+        if (!node) {
+            logger.error('[ext.Editor]: editor node is not available.');
+            return undefined;
+        }
+
+        let view: EditorView | undefined;
         let mounted = true;
 
         const wrap = new Compartment();
@@ -167,10 +255,10 @@ const Editor = ({
             adguardTheme,
             keymap.of([{
                 key: 'Escape',
-                run: (view) => {
+                run: (targetView) => {
                     // Let @codemirror/search handle Escape to close its panel
                     // instead of triggering onExit and stranding the panel.
-                    if (searchPanelOpen(view.state)) {
+                    if (searchPanelOpen(targetView.state)) {
                         return false;
                     }
                     handlersRef.current.onExit?.();
@@ -189,13 +277,13 @@ const Editor = ({
         const deferred = createDeferredEditorHandle();
         editorRef.current = deferred.handle;
 
-        initEditor(nodeRef.current, wasm, {
+        initEditor(node, wasm, {
             highlight: highlightRules ? 'full' : 'none',
             // `initEditor` invokes `onChange` with the `EditorView` and only
             // for document changes (it filters `update.docChanged` internally),
             // so wrap/read-only reconfigurations never reach here.
-            onChange: (view) => {
-                handlersRef.current.onChange?.(view.state.doc.toString());
+            onChange: (changedView) => {
+                handlersRef.current.onChange?.(changedView.state.doc.toString());
             },
             hotkeys: {
                 mode: UserAgent.isMacOs ? 'mac' : 'windows',

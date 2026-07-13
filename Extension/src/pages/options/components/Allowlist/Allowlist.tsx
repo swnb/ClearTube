@@ -19,6 +19,8 @@
  */
 
 import React, {
+    type ChangeEvent,
+    type MouseEvent,
     useCallback,
     useContext,
     useEffect,
@@ -46,6 +48,7 @@ import { getFirstNonDisabledElement } from '../../../common/utils/dom';
 import { validateAllowlistEntries } from '../../../../common/utils/allowlist-domains';
 import { DynamicRulesLimitsWarning, ClipboardPermissionWarning } from '../Warnings';
 import { SavingFSMState } from '../../../common/components/Editor/savingFSM';
+import { type EditorHandle } from '../../../common/components/Editor/editor-handle';
 import { SavingErrorMessage } from '../../../common/components/SavingButton';
 import { usePreventUnload } from '../../../common/hooks/usePreventUnload';
 import { UserAgent } from '../../../../common/user-agent';
@@ -63,11 +66,11 @@ const Allowlist = observer(() => {
     // AG-10492
     const [shouldAllowlistRerender, setAllowlistRerender] = useState(false);
 
-    const editorRef = useRef(null);
-    const inputRef = useRef(null);
-    const actionsRef = useRef(null);
+    const editorRef = useRef<EditorHandle | null>(null);
+    const inputRef = useRef<HTMLInputElement>(null);
+    const actionsRef = useRef<HTMLDivElement>(null);
 
-    const importClickHandler = useCallback((e) => {
+    const importClickHandler = useCallback((e: MouseEvent<HTMLButtonElement>) => {
         e.preventDefault();
 
         telemetryStore.sendCustomEvent(
@@ -123,12 +126,16 @@ const Allowlist = observer(() => {
 
     const { settings } = settingsStore;
 
+    if (!settings) {
+        return null;
+    }
+
     const { AllowlistEnabled, DefaultAllowlistMode } = settings.names;
 
     const switchId = AllowlistEnabled;
     const switchTitleId = `${switchId}-title`;
 
-    const saveAllowlist = async (allowlist) => {
+    const saveAllowlist = async (allowlist: string) => {
         if (!__IS_MV3__) {
             await settingsStore.saveAllowlist(allowlist);
         } else {
@@ -139,9 +146,13 @@ const Allowlist = observer(() => {
         }
     };
 
-    const inputChangeHandler = async (event) => {
+    const inputChangeHandler = async (event: ChangeEvent<HTMLInputElement>) => {
         event.persist();
-        const file = event.target.files[0];
+        const file = event.target.files?.[0];
+
+        if (!file) {
+            return;
+        }
 
         try {
             const content = await handleFileUpload(file, 'txt');
@@ -172,7 +183,7 @@ const Allowlist = observer(() => {
             } else {
                 uiStore.addNotification({
                     type: NotificationType.Error,
-                    text: translator('options_popup_import_error_file_description'),
+                    text: translator.getMessage('options_popup_import_error_file_description'),
                 });
             }
         }
@@ -195,7 +206,7 @@ const Allowlist = observer(() => {
             TelemetryScreenName.WebsiteAllowListScreen,
         );
 
-        if (settingsStore.allowlistEditorContentChanged) {
+        if (settingsStore.allowlistEditorContentChanged && editorRef.current) {
             const value = editorRef.current.getValue();
 
             const { valid, invalidEntries } = validateAllowlistEntries(value);
@@ -216,7 +227,7 @@ const Allowlist = observer(() => {
         }
     };
 
-    const editorChangeHandler = (value) => {
+    const editorChangeHandler = (value: string) => {
         settingsStore.setAllowlistEditorContentChangedState(settingsStore.allowlist !== value);
     };
 
@@ -256,7 +267,7 @@ const Allowlist = observer(() => {
                                 {translator.getMessage('options_allowlist_alert_invert')}
                                 <br />
                                 {reactTranslator.getMessage('options_allowlist_alert_invert_stop', {
-                                    a: (chunks) => (
+                                    a: (chunks: string) => (
                                         <Link
                                             className="setting__alert-link"
                                             to={`/${OptionsPageSections.miscellaneous}`}
@@ -283,7 +294,7 @@ const Allowlist = observer(() => {
                 name="allowlist"
                 editorRef={editorRef}
                 onChange={editorChangeHandler}
-                wrapEnabled={settingsStore.allowlistEditorWrap}
+                wrapEnabled={settingsStore.allowlistEditorWrap ?? false}
                 shouldResetSize={shouldResetSize}
                 onSave={saveClickHandler}
                 onExit={focusFirstEnabledButton}
