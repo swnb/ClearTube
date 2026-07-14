@@ -37,18 +37,16 @@ import { Icon } from '../../../common/components/ui/Icon';
 import { CloseIcon } from '../../../common/components/ui/CloseIcon';
 import { messenger } from '../../../services/messenger';
 import { logger } from '../../../../common/logger';
-import { type NotificationParams, NotificationType } from '../../../common/types';
+import { type NotificationParams } from '../../../common/types';
 import { NotifierType } from '../../../../common/constants';
 import { NoSearchMatch } from '../common/NoSearchMatch';
 import { userRulesEditorStore } from '../../../common/components/UserRulesEditor/UserRulesEditorStore';
 
 import {
     type RuleLineGroup,
-    deleteLinesFromRules,
     filterGroups,
     groupLines,
     parseRuleLines,
-    setRuleDisabled,
 } from './rule-parser';
 import {
     ESTIMATED_ROW_HEIGHT_PX,
@@ -58,6 +56,7 @@ import {
 } from './rule-row-constants';
 import { RuleRow } from './RuleRow';
 import { HighlighterStatus, useRuleHighlighter } from './rule-highlighter';
+import { useUserRulesMutations } from './useUserRulesMutations';
 
 import styles from './UserRulesList.module.pcss';
 
@@ -65,12 +64,6 @@ import styles from './UserRulesList.module.pcss';
  * Debounce delay in milliseconds for search input before applying the filter.
  */
 const SEARCH_DEBOUNCE_MS = 150;
-
-/**
- * Debounce delay in milliseconds for persisting a rule enable/disable toggle
- * to the background storage.
- */
-const TOGGLE_SAVE_DEBOUNCE_MS = 300;
 
 /**
  * Read-only user rules list with a functional search box and "Create
@@ -98,23 +91,26 @@ export const UserRulesList: FC<{
     const { setUserRulesExportAvailableState } = useContext(userRulesEditorStore);
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
-    const [isSaving, setIsSaving] = useState(false);
     const { renderer: highlightHtml, status: highlighterStatus } = useRuleHighlighter();
 
-    // Monotonic counter identifying the latest mutation. Each persistRules call
-    // captures its own sequence number; a save/refetch round-trip only applies
-    // its result if no newer mutation has started meanwhile. This prevents an
-    // in-flight refetch from clobbering a more recent optimistic update (e.g.
-    // rapid successive deletes).
-    const mutationSeqRef = useRef(0);
-    // Number of persistRules calls currently in flight. isSaving stays true
-    // until the last one settles, keeping row buttons disabled throughout.
-    const inFlightCountRef = useRef(0);
     // Always mirrors the latest userRules. Used by deferred callbacks (e.g. the
     // notification's Undo onClick) that would otherwise capture a stale value
-    // through their closure.
+    // through their closure. Passed to useUserRulesMutations so the mutation
+    // handlers read the latest rules text without a state dependency.
     const userRulesRef = useRef(userRules);
     userRulesRef.current = userRules;
+
+    const {
+        isSaving,
+        mutationSeqRef,
+        handleToggleRuleDisabled,
+        handleDeleteRequest,
+    } = useUserRulesMutations({
+        userRulesRef,
+        setUserRules,
+        setUserRulesExportAvailableState,
+        addNotification,
+    });
 
     // Stable debounced setter — intentionally lives for the component's
     // lifetime via empty deps to avoid re-creating the debounce timer on
@@ -127,59 +123,9 @@ export const UserRulesList: FC<{
         [],
     );
 
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    const saveToggleDebounced = useCallback(
-        debounce((value: string, revertTo: string, mutationSeq: number) => {
-            // A newer local mutation supersedes this queued toggle, so only the
-            // latest optimistic text may be persisted or rolled back.
-            if (mutationSeq !== mutationSeqRef.current) {
-                return;
-            }
-            messenger.saveUserRules(value).catch((error: unknown) => {
-                logger.error(
-                    '[ext.UserRulesList]: Failed to save toggled user rules; reverting:',
-                    error,
-                );
-                if (mutationSeq === mutationSeqRef.current) {
-                    setUserRules(revertTo);
-                    setUserRulesExportAvailableState(revertTo.trim().length > 0);
-                }
-            });
-        }, TOGGLE_SAVE_DEBOUNCE_MS),
-        [],
-    );
-
-    /**
-     * Optimistically toggles a single rule's disabled state and persists the
-     * change. On save failure the UI reverts to the previous text and the
-     * error is logged.
-     *
-     * @param lineIndex Zero-based index of the raw line within the rules text.
-     * @param disabled Whether the rule should be disabled (marker added).
-     */
-    // Reads userRules via the ref (not the closure) so this callback keeps a
-    // stable identity across mutations — otherwise every toggle/delete would
-    // recreate it and force every memoized RuleRow (incl. WASM highlighting)
-    // to re-render. The ref mirrors userRules synchronously on each render.
-    const handleToggleRuleDisabled = useCallback(
-        (lineIndex: number, disabled: boolean) => {
-            const prev = userRulesRef.current;
-            const next = setRuleDisabled(prev, lineIndex, disabled);
-            const mutationSeq = mutationSeqRef.current + 1;
-            mutationSeqRef.current = mutationSeq;
-            setUserRules(next);
-            setUserRulesExportAvailableState(next.trim().length > 0);
-            saveToggleDebounced(next, prev, mutationSeq);
-        },
-        [saveToggleDebounced, setUserRulesExportAvailableState],
-    );
-
     useEffect(() => {
-        return () => {
-            setSearchTermDebounced.cancel();
-            saveToggleDebounced.cancel();
-        };
-    }, [setSearchTermDebounced, saveToggleDebounced]);
+        return () => setSearchTermDebounced.cancel();
+    }, [setSearchTermDebounced]);
 
     useEffect(() => {
         const fetchUserRules = async () => {
@@ -208,9 +154,9 @@ export const UserRulesList: FC<{
             try {
                 // Capture the mutation sequence before the async fetch. A
                 // UserFilterUpdated event can fire from our own local save; if a
-                // newer toggle/delete (persistRules) supersedes it while this
-                // refetch is in flight, applying the stale result here would
-                // briefly revert the optimistic update — visible as UI flicker.
+                // newer toggle/delete supersedes it while this refetch is in
+                // flight, applying the stale result here would briefly revert
+                // the optimistic update — visible as UI flicker.
                 const seq = mutationSeqRef.current;
                 const { userRules: rules } = await messenger.getUserRulesEditorData();
                 if (!cancelled && seq === mutationSeqRef.current) {
@@ -240,7 +186,7 @@ export const UserRulesList: FC<{
             cancelled = true;
             removeListenerRef.current?.();
         };
-    }, [setUserRulesExportAvailableState]);
+    }, [setUserRulesExportAvailableState, mutationSeqRef]);
     const lines = useMemo(() => parseRuleLines(userRules), [userRules]);
     const groups = useMemo(() => groupLines(lines), [lines]);
     const ruleGroups = useMemo(
@@ -325,107 +271,6 @@ export const UserRulesList: FC<{
     const handleEditRequest = useCallback((group: RuleLineGroup) => {
         onEditRule?.(group.lineIndex);
     }, [onEditRule]);
-
-    /**
-     * Persists the given rules string to the background and re-syncs local state
-     * with the saved result. On failure, reverts to {@link fallbackRules}.
-     *
-     * @param nextRules Rules string to save.
-     * @param fallbackRules Rules string to restore if saving fails.
-     *
-     * @returns `true` if the save succeeded, `false` otherwise.
-     */
-    const persistRules = useCallback(async (nextRules: string, fallbackRules: string): Promise<boolean> => {
-        const seq = mutationSeqRef.current + 1;
-        mutationSeqRef.current = seq;
-        inFlightCountRef.current += 1;
-        setIsSaving(true);
-        try {
-            await messenger.saveUserRules(nextRules);
-            const { userRules: refetched } = await messenger.getUserRulesEditorData();
-            // Skip the refetch result if a newer mutation superseded this one;
-            // its optimistic state (and its own refetch) is now authoritative.
-            if (seq === mutationSeqRef.current) {
-                setUserRules(refetched);
-            }
-            return true;
-        } catch (error) {
-            logger.error('[ext.UserRulesList]: Failed to save user rules:', error);
-            // Revert on failure, but only if still the latest mutation — otherwise
-            // reverting would discard a newer optimistic update.
-            if (seq === mutationSeqRef.current) {
-                setUserRules(fallbackRules);
-            }
-            return false;
-        } finally {
-            inFlightCountRef.current -= 1;
-            if (inFlightCountRef.current === 0) {
-                setIsSaving(false);
-            }
-        }
-    }, []);
-
-    /**
-     * Restores a previously deleted rule set (invoked from the "Undo" button in
-     * the delete notification). Shows an error notification if the restore fails.
-     *
-     * @param rulesToRestore The rules string to restore.
-     */
-    const handleUndoDelete = useCallback(async (rulesToRestore: string) => {
-        // Optimistic update.
-        setUserRules(rulesToRestore);
-        // Read the current rules via the ref (not the closure) so a save failure
-        // reverts to the actual latest state rather than the stale pre-deletion
-        // value captured when this callback was created.
-        const restored = await persistRules(rulesToRestore, userRulesRef.current);
-        if (!restored) {
-            addNotification?.({
-                type: NotificationType.Error,
-                text: translator.getMessage('options_editor_save_error'),
-            });
-        }
-    }, [persistRules, addNotification]);
-
-    /**
-     * Deletes a rule (or comment block) immediately and shows a snackbar
-     * notification with an "Undo" button that restores the previous rules.
-     *
-     * @param group The rule line group to delete.
-     */
-    const handleDeleteRequest = useCallback(async (group: RuleLineGroup) => {
-        const previousRules = userRulesRef.current;
-        const indices = group.lines.map((line) => line.lineIndex);
-        const nextRules = deleteLinesFromRules(previousRules, indices);
-
-        // Optimistic update.
-        setUserRules(nextRules);
-
-        const saved = await persistRules(nextRules, previousRules);
-        if (!saved) {
-            return;
-        }
-
-        addNotification?.({
-            type: NotificationType.Success,
-            // Stable key so identical rapid deletes don't stack duplicate
-            // snackbars — the JSX `text` below can't be compared by reference.
-            dedupeKey: `deleted:${group.lines.map((line) => line.trimmedText).join('\n')}`,
-            text: (
-                <>
-                    {translator.getMessage('options_user_rules_deleted_notification')}
-                    {group.lines.map((line) => (
-                        <span key={line.lineIndex} className={styles.deletedRuleText}>
-                            {line.displayText}
-                        </span>
-                    ))}
-                </>
-            ),
-            buttons: [{
-                title: translator.getMessage('options_user_rules_undo'),
-                onClick: () => handleUndoDelete(previousRules),
-            }],
-        });
-    }, [persistRules, addNotification, handleUndoDelete]);
 
     const renderBody = () => {
         if (ruleGroups.length === 0) {

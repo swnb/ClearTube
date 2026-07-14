@@ -382,7 +382,7 @@ describe('UserRulesList', () => {
         });
         expect(logger.error).toHaveBeenCalledTimes(1);
         expect((logger.error as unknown as { mock: { calls: unknown[][] } })
-            .mock.calls[0]![0]).toContain('[ext.UserRulesList]:');
+            .mock.calls[0]![0]).toContain('[ext.useUserRulesMutations]:');
     });
 
     it('does not revert a newer toggle when an older save fails', async () => {
