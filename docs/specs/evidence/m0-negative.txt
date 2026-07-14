@@ -1,0 +1,45 @@
+日期：2026-07-14
+项目目录：/Users/asyncrustacean/projects/adblock
+独立 clone 根目录：/tmp/adblock-m0-negative-nohardlinks.OioD5P
+
+准备方式：
+
+1. 对每个场景运行：
+   rtk git clone --shared --branch legacy/cleartube-prototype /Users/asyncrustacean/projects/adblock /tmp/adblock-m0-negative-nohardlinks.OioD5P/<scenario>
+2. 因修复尚未提交，实际验证时将工作区版本的 M0 脚本和 provenance 复制到各 clone；修复提交后重新 clone 无需此步骤：
+   rtk cp /Users/asyncrustacean/projects/adblock/scripts/acceptance/m0-repository-baseline.sh /tmp/adblock-m0-negative-nohardlinks.OioD5P/<scenario>/scripts/acceptance/m0-repository-baseline.sh
+   rtk cp /Users/asyncrustacean/projects/adblock/docs/provenance/adguard-browser-extension.md /tmp/adblock-m0-negative-nohardlinks.OioD5P/<scenario>/docs/provenance/adguard-browser-extension.md
+3. 仅在对应 /tmp clone 中设置场景，然后运行：
+   rtk bash scripts/acceptance/m0-repository-baseline.sh
+
+场景：错误 branch
+设置：rtk git switch -c reviewer/wrong-branch
+退出码：1
+输出：M0 FAIL: 当前分支应为 legacy/cleartube-prototype，实际为 reviewer/wrong-branch
+
+场景：缺失 upstream
+设置：clone 默认只有 origin，不添加 upstream
+退出码：1
+输出：M0 FAIL: 缺少 upstream remote
+
+场景：错误 upstream fetch URL
+设置：rtk git remote add upstream https://example.invalid/wrong.git；rtk git remote set-url --push upstream DISABLED
+退出码：1
+输出：M0 FAIL: upstream fetch URL 不匹配：https://example.invalid/wrong.git
+
+场景：upstream push 未禁用
+设置：rtk git remote add upstream https://github.com/AdguardTeam/AdguardBrowserExtension.git
+退出码：1
+输出：M0 FAIL: upstream push URL 必须禁用为 DISABLED，实际为 https://github.com/AdguardTeam/AdguardBrowserExtension.git
+
+场景：缺失锁定 tag
+设置：添加官方 upstream、将 push URL 设为 DISABLED，然后运行 rtk git tag -d v5.4.3.1
+退出码：1
+输出：M0 FAIL: 缺少可解析 tag v5.4.3.1
+
+场景：缺失 provenance
+设置：添加官方 upstream、将 push URL 设为 DISABLED，然后运行 rtk mv docs/provenance/adguard-browser-extension.md docs/provenance/adguard-browser-extension.md.missing
+退出码：1
+输出：M0 FAIL: 缺少来源文档 docs/provenance/adguard-browser-extension.md
+
+结论：6/6 场景均按预期非零退出并输出清晰 M0 FAIL；项目 Git 未被这些场景修改。

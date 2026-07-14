@@ -38,7 +38,7 @@
 ## 约束
 
 - 任何删除或工作树替换前，必须先建立可恢复 Git checkpoint，并保留 `legacy/cleartube-prototype` 分支。
-- 上游 remote 命名为 `upstream`，基线必须同时记录 tag 与完整 commit SHA；不得用漂移的 `master` 充当发布基线。
+- 上游 remote 命名为 `upstream`；fetch URL 必须精确为官方 HTTPS URL，push URL 必须为不可用值 `DISABLED`；基线必须同时记录 tag 与完整 commit SHA，不得用漂移的 `master` 充当发布基线。
 - fork 主线从 `v5.4.3.1` / `bc9eba3677777bb76c320633c131477ff53afeb1` 派生；后续上游同步使用独立 merge/rebase 里程碑，不在产品改动中隐式更新依赖或基线。
 - 项目采用 GPL-3.0 兼容分发，保留上游 LICENSE、版权头、修改说明和第三方 notices；本 spec 不替代法律审查。
 - ClearTube 自有需求通过配置、窄适配层、产品 UI 和测试实现，避免无必要改动过滤内核，降低上游同步成本。
@@ -115,12 +115,12 @@
 
 验收脚本至少断言：
 
-- 当前目录是 Git 仓库且工作树状态可解释。
-- `legacy/cleartube-prototype` 指向包含当前 README、设计文档、原型测试与图标的 commit。
-- `upstream` URL 精确为官方仓库。
+- 当前目录是 Git 仓库且当前分支为 `legacy/cleartube-prototype`。
+- 原型 checkpoint 精确为无父根提交 `f1e4f836caca4841d84a839885e48f0490c0f053`，完整 tree SHA 精确为 `12b102c3e7ba7e29123071b052cce907f9060b9f`，且 checkpoint 是当前恢复分支 HEAD 的祖先。
+- `upstream` fetch URL 精确为官方仓库，push URL 精确为不可用值 `DISABLED`。
 - `refs/tags/v5.4.3.1^{commit}` 精确解析为 `bc9eba3677777bb76c320633c131477ff53afeb1`。
-- provenance 记录官方 URL、tag、SHA、查询日期、GPL-3.0 和工具链版本。
-- 负向检查：脚本在 remote、tag、SHA 或 legacy 分支任一不匹配时非零退出。
+- provenance 记录官方 URL、禁用 push、tag、SHA、checkpoint/tree、查询日期、GPL-3.0 和工具链版本。
+- 负向检查：脚本在错误 branch、缺失/错误 upstream、未禁用 push、缺失 tag 或 provenance 时非零退出并输出清晰 `M0 FAIL`。
 
 ### M1：无本地功能改动的上游基线
 
@@ -134,7 +134,7 @@ rtk pnpm dev chrome-mv3
 rtk pnpm dev edge
 ```
 
-验收脚本还要断言构建产物存在、manifest 可解析、fork 起点可追溯到锁定 SHA，并记录上游原样失败而不是静默绕过。负向检查：不得把 `master` 的新 commit 或本地原型运行时代码混入基线。
+验收脚本还要断言：fork 起点可追溯到锁定 SHA；锁定 SHA 后的每个 commit 与最终树只能修改 provenance、指定 spec/evidence 和 acceptance 脚本；tracked 与 untracked 工作树均 clean；旧原型路径完整消失；真实上游结构存在。只有这些前置条件通过后，脚本才校验 Node.js `22.14.0`、pnpm `10.7.1`，实际执行 frozen-lockfile 安装、lint、unit tests、Chrome MV3/Edge MV2 dev build，并验证精确 manifest 路径。负向检查：不得把 `master` 的新 commit、未提交源码或本地原型运行代码混入基线。
 
 ### M2：隐私与许可证
 
@@ -182,7 +182,7 @@ rtk pnpm test:integration dev
 | 发现 | 已验证 | 2026-07-14 | `rtk npm run check`：3/3 通过；本地文件与设计文档只读审计 | 当前目录不是 Git 仓库 |
 | 上游调研 | 已验证 | 2026-07-14 | 官方 URL、tag/SHA、GPL-3.0、`DEVELOPMENT.md`、GitHub Actions 工具链 | release tag 与 master 均可取，推荐稳定 release |
 | Plan Gate | 已批准 | 2026-07-14 | 用户明确回复“我批准”并要求继续 | Q1-Q5 均采用推荐 A |
-| M0 | 已验证 | 2026-07-14 | [`m0-green.txt`](evidence/m0-green.txt)、[`m1-red.txt`](evidence/m1-red.txt)、[`adguard-browser-extension.md`](../provenance/adguard-browser-extension.md) | checkpoint 与恢复分支已建立；M1 仍按预期为红；确认该 tag 的 Edge target 是 MV2 |
+| M0 | 已验证（reviewer/verifier 修正） | 2026-07-14 | [`m0-green.txt`](evidence/m0-green.txt)、[`m0-negative.txt`](evidence/m0-negative.txt)、[`m1-red.txt`](evidence/m1-red.txt)、[`adguard-browser-extension.md`](../provenance/adguard-browser-extension.md) | 锁定 checkpoint 全树身份；修复错误分支诊断；禁用 upstream push；补强 M1 差异、clean-worktree 与真实构建门禁 |
 | M1 | 未开始 | - | [`m1-red.txt`](evidence/m1-red.txt) | 尚未导入锁定上游基线；工作树替换仍需再次确认 |
 | M2 | 未开始 | - | - | - |
 | M3 | 未开始 | - | - | - |
@@ -203,14 +203,15 @@ M0 完成并展示可恢复 commit、legacy 分支和上游来源证据后，执
 
 ## M0 验收报告
 
-**成功标准**：当前原型具有可恢复 checkpoint 与 `legacy/cleartube-prototype` 分支，官方 upstream 和锁定 tag/SHA 可机器校验，来源/许可证/工具链记录完整，原型回归保持通过，且 M1 在未导入基线时明确失败。
+**成功标准**：原型 checkpoint 的根提交、完整 tree 与恢复分支血缘可机器校验，upstream 只允许官方 fetch 且 push 明确禁用，来源与锁定 tag/SHA 完整，正负门禁和原型回归通过，且 M1 在未导入基线时先于安装/构建明确失败。
 
 **检查结果**
 
 | 检查 | 命令 | 结果 | 证据 |
 | --- | --- | --- | --- |
-| 恢复点与来源锁定 | `rtk bash scripts/acceptance/m0-repository-baseline.sh` | ✅ exit 0；legacy=`f1e4f836caca4841d84a839885e48f0490c0f053`；tag=`bc9eba3677777bb76c320633c131477ff53afeb1` | [`m0-green.txt`](evidence/m0-green.txt) |
+| 恢复点与来源锁定 | `rtk bash scripts/acceptance/m0-repository-baseline.sh` | ✅ exit 0；checkpoint/tree/ancestor、fetch=`official HTTPS`、push=`DISABLED`、tag/SHA 均通过 | [`m0-green.txt`](evidence/m0-green.txt) |
 | 原型行为回归 | `rtk npm run check` | ✅ 3/3 tests passed | [`m0-green.txt`](evidence/m0-green.txt) |
+| M0 负向矩阵 | `/tmp` 独立 clone 中分别运行同一 M0 脚本 | ✅ 6/6 均 exit 1；错误 branch、缺失 upstream、错误 fetch、未禁用 push、缺失 tag、缺失 provenance 均输出清晰 `M0 FAIL` | [`m0-negative.txt`](evidence/m0-negative.txt) |
 | M1 负向门禁 | `rtk bash scripts/acceptance/m1-upstream-baseline.sh` | ✅ 验收预期为 red；exit 1，明确报告 fork HEAD 尚不包含锁定 SHA | [`m1-red.txt`](evidence/m1-red.txt) |
 
 **复跑方式**：在 `/Users/asyncrustacean/projects/adblock` 的 `legacy/cleartube-prototype` 分支依次运行：
@@ -223,6 +224,8 @@ rtk bash scripts/acceptance/m1-upstream-baseline.sh
 
 前两项应退出 0；第三项在 M1 开始前应退出 1，并报告尚未导入锁定上游基线。
 
+M0 负向矩阵的独立 clone 设置、命令和预期输出见 [`m0-negative.txt`](evidence/m0-negative.txt)；所有变体只修改 `/tmp` clone 的 branch、remote、tag 或 provenance，不修改项目 Git。
+
 **范围外**：M0 未切换、删除、移动或替换任何原型运行代码，未 checkout 上游工作树，未安装上游依赖，未创建远端 fork，未 push、发布或启动 M1。
 
-**残余风险**：Git 恢复分支不是异地备份；GPL-3.0 与商标仍需发布前法律复核；锁定 release 可能落后于 `master` 的修复；该 tag 的 Edge target 是 MV2，不能作为 Edge MV3 证据；M1 会替换工作树，仍属于需要再次确认的高风险里程碑。
+**残余风险**：Git 恢复分支不是异地备份；`DISABLED` 通过无效 push URL 防止常规误操作，但不构成操作系统级网络隔离；GPL-3.0 与商标仍需发布前法律复核；锁定 release 可能落后于 `master` 的修复；该 tag 的 Edge target 是 MV2，不能作为 Edge MV3 证据；M1 的 install/lint/test/build 路径已写入脚本但本轮按边界未执行，工作树替换仍需再次确认。
