@@ -1,0 +1,327 @@
+{
+  "schemaVersion": 1,
+  "endpoints": [
+    {
+      "id": "builtin-metadata",
+      "category": "automatic-filter-data",
+      "method": "GET",
+      "origin": "https://filters.adtidy.org",
+      "path": "/extension/edge/filters.js",
+      "query": {
+        "allowedKeys": ["v", "lang", "id"],
+        "forbiddenKeys": ["cid"],
+        "allowUnknown": false
+      },
+      "trigger": "automatic",
+      "manifestScope": ["mv2"],
+      "description": "Edge filter metadata."
+    },
+    {
+      "id": "builtin-i18n",
+      "category": "automatic-filter-data",
+      "method": "GET",
+      "origin": "https://filters.adtidy.org",
+      "path": "/extension/edge/filters_i18n.js",
+      "query": {
+        "allowedKeys": ["v", "lang", "id"],
+        "forbiddenKeys": ["cid"],
+        "allowUnknown": false
+      },
+      "trigger": "automatic",
+      "manifestScope": ["mv2"],
+      "description": "Edge filter localization metadata."
+    },
+    {
+      "id": "builtin-rules",
+      "category": "automatic-filter-data",
+      "method": "GET",
+      "origin": "https://filters.adtidy.org",
+      "path": "/extension/edge/filters/{filter_id}.txt",
+      "query": {
+        "allowedKeys": [],
+        "forbiddenKeys": ["cid"],
+        "allowUnknown": false
+      },
+      "trigger": "automatic",
+      "manifestScope": ["mv2"],
+      "description": "Edge full built-in filter rules."
+    },
+    {
+      "id": "builtin-optimized-rules",
+      "category": "automatic-filter-data",
+      "method": "GET",
+      "origin": "https://filters.adtidy.org",
+      "path": "/extension/edge/filters/{filter_id}_optimized.txt",
+      "query": {
+        "allowedKeys": [],
+        "forbiddenKeys": ["cid"],
+        "allowUnknown": false
+      },
+      "trigger": "automatic",
+      "manifestScope": ["mv2"],
+      "description": "Edge optimized built-in filter rules."
+    },
+    {
+      "id": "builtin-same-origin-patch",
+      "category": "automatic-filter-data",
+      "method": "GET",
+      "origin": "https://filters.adtidy.org",
+      "path": "/extension/edge/filters/{patch_name}.patch",
+      "query": {
+        "allowedKeys": [],
+        "forbiddenKeys": ["cid"],
+        "allowUnknown": false
+      },
+      "trigger": "automatic",
+      "manifestScope": ["mv2"],
+      "description": "Same-origin Edge Diff-Path patch."
+    },
+    {
+      "id": "custom-subscription",
+      "category": "explicit-custom-subscription",
+      "method": "GET",
+      "origin": "<user-supplied-https-origin>",
+      "path": "<user-supplied-path>",
+      "query": {
+        "allowedKeys": [],
+        "forbiddenKeys": [],
+        "allowUnknown": true
+      },
+      "trigger": "explicit-subscription",
+      "manifestScope": ["mv2", "mv3"],
+      "description": "An explicitly added HTTPS text filter subscription."
+    },
+    {
+      "id": "telemetry-event-release",
+      "category": "disabled-vendor-service",
+      "method": "NONE",
+      "origin": "https://api.agrd-tm.com",
+      "path": "/api/v1/event",
+      "query": {
+        "allowedKeys": [],
+        "forbiddenKeys": ["cid"],
+        "allowUnknown": false
+      },
+      "trigger": "never",
+      "manifestScope": ["mv2", "mv3"],
+      "description": "Release telemetry events are disabled."
+    },
+    {
+      "id": "telemetry-session-release",
+      "category": "disabled-vendor-service",
+      "method": "NONE",
+      "origin": "https://api.agrd-tm.com",
+      "path": "/api/v1/session_start",
+      "query": {
+        "allowedKeys": [],
+        "forbiddenKeys": ["cid"],
+        "allowUnknown": false
+      },
+      "trigger": "never",
+      "manifestScope": ["mv2", "mv3"],
+      "description": "Release telemetry sessions and experiments are disabled."
+    },
+    {
+      "id": "telemetry-event-development",
+      "category": "disabled-vendor-service",
+      "method": "NONE",
+      "origin": "https://telemetry.service.agrd.dev",
+      "path": "/api/v1/event",
+      "query": {
+        "allowedKeys": [],
+        "forbiddenKeys": ["cid"],
+        "allowUnknown": false
+      },
+      "trigger": "never",
+      "manifestScope": ["mv2", "mv3"],
+      "description": "Development telemetry events are disabled."
+    },
+    {
+      "id": "telemetry-session-development",
+      "category": "disabled-vendor-service",
+      "method": "NONE",
+      "origin": "https://telemetry.service.agrd.dev",
+      "path": "/api/v1/session_start",
+      "query": {
+        "allowedKeys": [],
+        "forbiddenKeys": ["cid"],
+        "allowUnknown": false
+      },
+      "trigger": "never",
+      "manifestScope": ["mv2", "mv3"],
+      "description": "Development telemetry sessions and experiments are disabled."
+    },
+    {
+      "id": "safebrowsing-lookup",
+      "category": "disabled-vendor-service",
+      "method": "NONE",
+      "origin": "https://sb.adtidy.org",
+      "path": "/safebrowsing-lookup-short-hash.html",
+      "query": {
+        "allowedKeys": [],
+        "forbiddenKeys": ["cid"],
+        "allowUnknown": false
+      },
+      "trigger": "never",
+      "manifestScope": ["mv2", "mv3"],
+      "description": "Vendor safe browsing lookups are disabled."
+    },
+    {
+      "id": "filter-rule-statistics",
+      "category": "disabled-vendor-service",
+      "method": "NONE",
+      "origin": "https://chrome.adtidy.org",
+      "path": "/api/1.0/rulestats.html",
+      "query": {
+        "allowedKeys": [],
+        "forbiddenKeys": ["cid"],
+        "allowUnknown": false
+      },
+      "trigger": "never",
+      "manifestScope": ["mv2", "mv3"],
+      "description": "Filter hit statistics uploads are disabled."
+    },
+    {
+      "id": "extension-update-check",
+      "category": "disabled-vendor-service",
+      "method": "NONE",
+      "origin": "https://chrome.adtidy.org",
+      "path": "/api/v1/{browser}/check_update",
+      "query": {
+        "allowedKeys": [],
+        "forbiddenKeys": ["cid"],
+        "allowUnknown": false
+      },
+      "trigger": "never",
+      "manifestScope": ["mv2", "mv3"],
+      "description": "Vendor-managed extension update checks are disabled."
+    },
+    {
+      "id": "vendor-forward",
+      "category": "disabled-vendor-service",
+      "method": "NONE",
+      "origin": "https://link.adtidy.org",
+      "path": "/forward.html",
+      "query": {
+        "allowedKeys": [],
+        "forbiddenKeys": ["cid"],
+        "allowUnknown": false
+      },
+      "trigger": "never",
+      "manifestScope": ["mv2", "mv3"],
+      "description": "Vendor forwarding, uninstall, report, and promotion links are disabled."
+    },
+    {
+      "id": "reports-content-scope-com",
+      "category": "disabled-vendor-service",
+      "method": "NONE",
+      "origin": "https://reports.adguard.com",
+      "path": "/*",
+      "query": {
+        "allowedKeys": [],
+        "forbiddenKeys": ["cid"],
+        "allowUnknown": false
+      },
+      "trigger": "never",
+      "manifestScope": ["mv2", "mv3"],
+      "description": "The reports.adguard.com content-script scope is removed."
+    },
+    {
+      "id": "reports-content-scope-info",
+      "category": "disabled-vendor-service",
+      "method": "NONE",
+      "origin": "https://reports.adguard.info",
+      "path": "/*",
+      "query": {
+        "allowedKeys": [],
+        "forbiddenKeys": ["cid"],
+        "allowUnknown": false
+      },
+      "trigger": "never",
+      "manifestScope": ["mv2", "mv3"],
+      "description": "The reports.adguard.info content-script scope is removed."
+    },
+    {
+      "id": "reports-content-scope-app",
+      "category": "disabled-vendor-service",
+      "method": "NONE",
+      "origin": "https://reports.adguard.app",
+      "path": "/*",
+      "query": {
+        "allowedKeys": [],
+        "forbiddenKeys": ["cid"],
+        "allowUnknown": false
+      },
+      "trigger": "never",
+      "manifestScope": ["mv2", "mv3"],
+      "description": "The reports.adguard.app content-script scope is removed."
+    },
+    {
+      "id": "thank-you-content-scope-com",
+      "category": "disabled-vendor-service",
+      "method": "NONE",
+      "origin": "https://adguard.com",
+      "path": "/*/thankyou.html*",
+      "query": {
+        "allowedKeys": [],
+        "forbiddenKeys": ["cid"],
+        "allowUnknown": false
+      },
+      "trigger": "never",
+      "manifestScope": ["mv2", "mv3"],
+      "description": "The adguard.com thank-you content-script scope is removed."
+    },
+    {
+      "id": "thank-you-content-scope-info",
+      "category": "disabled-vendor-service",
+      "method": "NONE",
+      "origin": "https://adguard.info",
+      "path": "/*/thankyou.html*",
+      "query": {
+        "allowedKeys": [],
+        "forbiddenKeys": ["cid"],
+        "allowUnknown": false
+      },
+      "trigger": "never",
+      "manifestScope": ["mv2", "mv3"],
+      "description": "The adguard.info thank-you content-script scope is removed."
+    },
+    {
+      "id": "thank-you-content-scope-app",
+      "category": "disabled-vendor-service",
+      "method": "NONE",
+      "origin": "https://adguard.app",
+      "path": "/*/thankyou.html*",
+      "query": {
+        "allowedKeys": [],
+        "forbiddenKeys": ["cid"],
+        "allowUnknown": false
+      },
+      "trigger": "never",
+      "manifestScope": ["mv2", "mv3"],
+      "description": "The adguard.app thank-you content-script scope is removed."
+    },
+    {
+      "id": "upstream-source-documentation",
+      "category": "user-navigation-or-documentation",
+      "method": "NAVIGATION",
+      "origin": "https://github.com",
+      "path": "/AdguardTeam/AdguardBrowserExtension",
+      "query": {
+        "allowedKeys": [],
+        "forbiddenKeys": [],
+        "allowUnknown": false
+      },
+      "trigger": "user-action",
+      "manifestScope": ["mv2", "mv3"],
+      "description": "User-initiated navigation to the upstream source repository."
+    }
+  ],
+  "residualRisks": [
+    {
+      "code": "DNS_REBINDING",
+      "description": "Browser fetch does not expose the resolved address before a request.",
+      "mitigation": "Reject local and reserved IP literals and document DNS rebinding as residual risk."
+    }
+  ]
+}

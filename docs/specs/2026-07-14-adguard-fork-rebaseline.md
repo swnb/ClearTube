@@ -1,6 +1,6 @@
 # 基于 AdGuard Browser Extension 重建 ClearTube Spec
 
-状态：M1 已验证；M2 红门禁已验证，生产实现未开始
+状态：M1 已验证；M2 红门禁待复核/修强中，生产实现未开始
 最后更新：2026-07-14
 工作目录：`/Users/asyncrustacean/projects/adblock`
 
@@ -186,7 +186,7 @@ rtk pnpm test:integration dev
 | Plan Gate | 已批准 | 2026-07-14 | 用户明确回复“我批准”并要求继续 | Q1-Q5 均采用推荐 A |
 | M0 | 已验证（reviewer/verifier 修正） | 2026-07-14 | [`m0-green.txt`](evidence/m0-green.txt)、[`m0-negative.txt`](evidence/m0-negative.txt)、[`m1-red.txt`](evidence/m1-red.txt)、[`m1-gate-dry-run.txt`](evidence/m1-gate-dry-run.txt)、[`adguard-browser-extension.md`](../provenance/adguard-browser-extension.md) | 锁定 checkpoint 全树身份；修复错误分支诊断与 RTK 路径摘要污染；禁用 upstream push；补强 M1 差异、clean-worktree 与真实构建门禁 |
 | M1 | 已验证 | 2026-07-14 | [`m1-branch-red.txt`](evidence/m1-branch-red.txt)、[`m1-green.txt`](evidence/m1-green.txt) | `main` 从锁定 tag 派生；上游源码零差异；隔离 Node `22.14.0` / pnpm `10.7.1` 下 install/lint/test/Chrome MV3/Edge MV2 build 全部通过 |
-| M2 | 红门禁已验证（生产实现未开始） | 2026-07-14 | [`m2-red.txt`](evidence/m2-red.txt) | 隔离工具链下 exit 1；4 个检查组失败、37 个隐私断言失败；Chrome MV3/Edge MV2 构建与 GPL 保留通过 |
+| M2 | 红门禁待复核/修强中（生产实现未开始） | - | [`m2-red.txt`](evidence/m2-red.txt) | 初版红门禁存在生命周期、结构化端点、正向网络、诊断敏感数据、产物扫描与许可证内容覆盖不足，需修强后重跑证据 |
 | M3 | 未开始 | - | - | - |
 | M4 | 未开始 | - | - | - |
 | M5 | 未开始 | - | - | - |
@@ -201,7 +201,7 @@ rtk pnpm test:integration dev
 4. 先做本地可追溯 fork，不创建远端仓库、不 push、不发布。
 5. 锁定 `v5.4.3.1` / `bc9eba3677777bb76c320633c131477ff53afeb1`。
 
-M0 完成后，用户已明确授权执行 M1 工作树替换；M1 已按锁定 tag 完成。M2 尚未开始。
+M0 完成后，用户已明确授权执行 M1 工作树替换；M1 已按锁定 tag 完成。M2 仅在修强红门禁，生产实现尚未开始。
 
 ## M0 验收报告
 

@@ -1,0 +1,6 @@
+[
+  {
+    "action": "block",
+    "urlFilter": "https://reports.adguard.com/blocked-script.js"
+  }
+]

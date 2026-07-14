@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "packages": [
+    {
+      "name": "example-package",
+      "version": "1.2.3",
+      "license": "MIT"
+    }
+  ]
+}

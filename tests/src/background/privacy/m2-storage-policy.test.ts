@@ -55,6 +55,15 @@ const FILTER_CACHE = {
     filterContent_1: '||example.com^',
     conversionData_1: { convertedCount: 0 },
 };
+const PRESERVED_FILTER_UPDATE_PERIOD_MS = 24 * 60 * 60 * 1000;
+
+const expectPrivacySettingsDisabled = (settings: Record<string, unknown>): void => {
+    expect(settings[SettingOption.AllowAnonymizedUsageData]).toBe(false);
+    expect(settings[SettingOption.DisableSafebrowsing]).toBe(true);
+    expect(settings[SettingOption.DisableCollectHits]).toBe(true);
+    expect(settings[SettingOption.DisableShowAdguardPromoInfo]).toBe(true);
+    expect(settings[SettingOption.DisableShowAppUpdatedNotification]).toBe(true);
+};
 
 describe('M2 privacy lifecycle policy', () => {
     afterEach(() => {
@@ -77,9 +86,11 @@ describe('M2 privacy lifecycle policy', () => {
         });
 
         expect(await storage.get(CLIENT_ID_KEY)).toStrictEqual({});
+        const data = await storage.get(null);
+        expectPrivacySettingsDisabled(data[ADGUARD_SETTINGS_KEY] as Record<string, unknown>);
     });
 
-    it('cleans privacy state during a schema 14 upgrade and preserves filter caches', async () => {
+    it('cleans schema 14 privacy state while preserving filter data and update cadence', async () => {
         const legacyData = Object.fromEntries(LEGACY_PRIVACY_KEYS.map((key) => [key, 'malicious-legacy-value']));
         const storage = mockLocalStorage({
             ...legacyData,
@@ -90,6 +101,9 @@ describe('M2 privacy lifecycle policy', () => {
                 [SettingOption.AllowAnonymizedUsageData]: true,
                 [SettingOption.DisableSafebrowsing]: false,
                 [SettingOption.DisableCollectHits]: false,
+                [SettingOption.DisableShowAdguardPromoInfo]: false,
+                [SettingOption.DisableShowAppUpdatedNotification]: false,
+                [SettingOption.FiltersUpdatePeriod]: PRESERVED_FILTER_UPDATE_PERIOD_MS,
             },
         });
 
@@ -106,15 +120,33 @@ describe('M2 privacy lifecycle policy', () => {
         expect(data[CLIENT_ID_KEY]).toBeUndefined();
         expect(data.filterContent_1).toBe(FILTER_CACHE.filterContent_1);
         expect(data.conversionData_1).toStrictEqual(FILTER_CACHE.conversionData_1);
+        const settings = data[ADGUARD_SETTINGS_KEY] as Record<string, unknown>;
+        expectPrivacySettingsDisabled(settings);
+        expect(settings[SettingOption.FiltersUpdatePeriod]).toBe(PRESERVED_FILTER_UPDATE_PERIOD_MS);
+
+        await SettingsApi.init();
+        await SettingsApi.init();
+        const restartedData = await storage.get(null);
+        expect(LEGACY_PRIVACY_KEYS.filter((key) => key in restartedData)).toStrictEqual([]);
+        expect(restartedData[CLIENT_ID_KEY]).toBeUndefined();
+        expect(restartedData.filterContent_1).toBe(FILTER_CACHE.filterContent_1);
+        expect(restartedData.conversionData_1).toStrictEqual(FILTER_CACHE.conversionData_1);
+        expectPrivacySettingsDisabled(restartedData[ADGUARD_SETTINGS_KEY] as Record<string, unknown>);
+        expect((restartedData[ADGUARD_SETTINGS_KEY] as Record<string, unknown>)[
+            SettingOption.FiltersUpdatePeriod
+        ]).toBe(PRESERVED_FILTER_UPDATE_PERIOD_MS);
     });
 
     it('does not restore a malicious legacy opt-in after a service worker restart', async () => {
-        mockLocalStorage({
+        const storage = mockLocalStorage({
             [ADGUARD_SETTINGS_KEY]: {
                 ...defaultSettings,
                 [SettingOption.AllowAnonymizedUsageData]: true,
                 [SettingOption.DisableSafebrowsing]: false,
                 [SettingOption.DisableCollectHits]: false,
+                [SettingOption.DisableShowAdguardPromoInfo]: false,
+                [SettingOption.DisableShowAppUpdatedNotification]: false,
+                [SettingOption.FiltersUpdatePeriod]: PRESERVED_FILTER_UPDATE_PERIOD_MS,
             },
         });
 
@@ -124,5 +156,11 @@ describe('M2 privacy lifecycle policy', () => {
         expect(SettingsApi.getSetting(SettingOption.AllowAnonymizedUsageData)).toBe(false);
         expect(SettingsApi.getSetting(SettingOption.DisableSafebrowsing)).toBe(true);
         expect(SettingsApi.getSetting(SettingOption.DisableCollectHits)).toBe(true);
+        expect(SettingsApi.getSetting(SettingOption.DisableShowAdguardPromoInfo)).toBe(true);
+        expect(SettingsApi.getSetting(SettingOption.DisableShowAppUpdatedNotification)).toBe(true);
+        expect(SettingsApi.getSetting(SettingOption.FiltersUpdatePeriod)).toBe(PRESERVED_FILTER_UPDATE_PERIOD_MS);
+        expectPrivacySettingsDisabled(
+            (await storage.get(ADGUARD_SETTINGS_KEY))[ADGUARD_SETTINGS_KEY] as Record<string, unknown>,
+        );
     });
 });

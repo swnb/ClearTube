@@ -1,0 +1,9 @@
+{
+  "MIT": [
+    {
+      "name": "example-package",
+      "versions": ["1.2.3"],
+      "paths": ["/machine-specific/path"]
+    }
+  ]
+}
