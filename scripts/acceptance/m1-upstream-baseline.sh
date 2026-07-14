@@ -44,16 +44,16 @@ while IFS= read -r commit; do
         [[ -n "$path" ]] || continue
         is_allowed_fork_path "$path" \
             || fail "提交 ${commit} 修改了 M1 禁止路径：${path}"
-    done < <(rtk git diff-tree --root -m --no-commit-id --name-only -r "$commit")
-done < <(rtk git rev-list --reverse "${BASELINE_SHA}..HEAD")
+    done < <(rtk proxy git diff-tree --root -m --no-commit-id --name-only -r "$commit")
+done < <(rtk proxy git rev-list --reverse "${BASELINE_SHA}..HEAD")
 
 while IFS= read -r path; do
     [[ -n "$path" ]] || continue
     is_allowed_fork_path "$path" \
         || fail "fork 最终树偏离锁定基线的禁止路径：${path}"
-done < <(rtk git diff --name-only "$BASELINE_SHA" HEAD --)
+done < <(rtk proxy git diff --name-only "$BASELINE_SHA" HEAD --)
 
-worktree_status="$(rtk git status --porcelain --untracked-files=all)" \
+worktree_status="$(rtk proxy git status --porcelain --untracked-files=all)" \
     || fail "无法检查 M1 工作树状态"
 [[ -z "$worktree_status" ]] \
     || fail "M1 要求 tracked 与 untracked 工作树均 clean；检测到：${worktree_status}"

@@ -134,7 +134,7 @@ rtk pnpm dev chrome-mv3
 rtk pnpm dev edge
 ```
 
-验收脚本还要断言：fork 起点可追溯到锁定 SHA；锁定 SHA 后的每个 commit 与最终树只能修改 provenance、指定 spec/evidence 和 acceptance 脚本；tracked 与 untracked 工作树均 clean；旧原型路径完整消失；真实上游结构存在。只有这些前置条件通过后，脚本才校验 Node.js `22.14.0`、pnpm `10.7.1`，实际执行 frozen-lockfile 安装、lint、unit tests、Chrome MV3/Edge MV2 dev build，并验证精确 manifest 路径。负向检查：不得把 `master` 的新 commit、未提交源码或本地原型运行代码混入基线。
+验收脚本还要断言：fork 起点可追溯到锁定 SHA；锁定 SHA 后的每个 commit 与最终树只能修改 provenance、指定 spec/evidence 和 acceptance 脚本；tracked 与 untracked 工作树均 clean；旧原型路径完整消失；真实上游结构存在。所有按行参与控制流的 Git 输出必须通过 `rtk proxy git` 获取原始内容，不能让 RTK 的展示性摘要进入路径判断。只有这些前置条件通过后，脚本才校验 Node.js `22.14.0`、pnpm `10.7.1`，实际执行 frozen-lockfile 安装、lint、unit tests、Chrome MV3/Edge MV2 dev build，并验证精确 manifest 路径。负向检查：不得把 `master` 的新 commit、未提交源码或本地原型运行时代码混入基线。
 
 ### M2：隐私与许可证
 
@@ -182,8 +182,8 @@ rtk pnpm test:integration dev
 | 发现 | 已验证 | 2026-07-14 | `rtk npm run check`：3/3 通过；本地文件与设计文档只读审计 | 当前目录不是 Git 仓库 |
 | 上游调研 | 已验证 | 2026-07-14 | 官方 URL、tag/SHA、GPL-3.0、`DEVELOPMENT.md`、GitHub Actions 工具链 | release tag 与 master 均可取，推荐稳定 release |
 | Plan Gate | 已批准 | 2026-07-14 | 用户明确回复“我批准”并要求继续 | Q1-Q5 均采用推荐 A |
-| M0 | 已验证（reviewer/verifier 修正） | 2026-07-14 | [`m0-green.txt`](evidence/m0-green.txt)、[`m0-negative.txt`](evidence/m0-negative.txt)、[`m1-red.txt`](evidence/m1-red.txt)、[`adguard-browser-extension.md`](../provenance/adguard-browser-extension.md) | 锁定 checkpoint 全树身份；修复错误分支诊断；禁用 upstream push；补强 M1 差异、clean-worktree 与真实构建门禁 |
-| M1 | 未开始 | - | [`m1-red.txt`](evidence/m1-red.txt) | 尚未导入锁定上游基线；工作树替换仍需再次确认 |
+| M0 | 已验证（reviewer/verifier 修正） | 2026-07-14 | [`m0-green.txt`](evidence/m0-green.txt)、[`m0-negative.txt`](evidence/m0-negative.txt)、[`m1-red.txt`](evidence/m1-red.txt)、[`m1-gate-dry-run.txt`](evidence/m1-gate-dry-run.txt)、[`adguard-browser-extension.md`](../provenance/adguard-browser-extension.md) | 锁定 checkpoint 全树身份；修复错误分支诊断与 RTK 路径摘要污染；禁用 upstream push；补强 M1 差异、clean-worktree 与真实构建门禁 |
+| M1 | 未开始 | - | [`m1-red.txt`](evidence/m1-red.txt)、[`m1-gate-dry-run.txt`](evidence/m1-gate-dry-run.txt) | 门禁 dry-run 已验证；当前 Node `v25.9.0`、pnpm `10.17.1` 不符合固定工具链；工作树替换仍需再次确认 |
 | M2 | 未开始 | - | - | - |
 | M3 | 未开始 | - | - | - |
 | M4 | 未开始 | - | - | - |
@@ -213,6 +213,7 @@ M0 完成并展示可恢复 commit、legacy 分支和上游来源证据后，执
 | 原型行为回归 | `rtk npm run check` | ✅ 3/3 tests passed | [`m0-green.txt`](evidence/m0-green.txt) |
 | M0 负向矩阵 | `/tmp` 独立 clone 中分别运行同一 M0 脚本 | ✅ 6/6 均 exit 1；错误 branch、缺失 upstream、错误 fetch、未禁用 push、缺失 tag、缺失 provenance 均输出清晰 `M0 FAIL` | [`m0-negative.txt`](evidence/m0-negative.txt) |
 | M1 负向门禁 | `rtk bash scripts/acceptance/m1-upstream-baseline.sh` | ✅ 验收预期为 red；exit 1，明确报告 fork HEAD 尚不包含锁定 SHA | [`m1-red.txt`](evidence/m1-red.txt) |
+| M1 raw diff/白名单 dry-run | `/tmp` 锁定 tag 分支运行 M1 脚本 | ✅ 允许路径通过 raw diff 与 clean gate 后在 Node 版本处 red；禁止 `Extension/` 路径在逐 commit 白名单处 red；均未安装或构建 | [`m1-gate-dry-run.txt`](evidence/m1-gate-dry-run.txt) |
 
 **复跑方式**：在 `/Users/asyncrustacean/projects/adblock` 的 `legacy/cleartube-prototype` 分支依次运行：
 
@@ -226,6 +227,8 @@ rtk bash scripts/acceptance/m1-upstream-baseline.sh
 
 M0 负向矩阵的独立 clone 设置、命令和预期输出见 [`m0-negative.txt`](evidence/m0-negative.txt)；所有变体只修改 `/tmp` clone 的 branch、remote、tag 或 provenance，不修改项目 Git。
 
+M1 门禁 dry-run 的允许/禁止路径临时 commit、raw diff 输出与未安装证明见 [`m1-gate-dry-run.txt`](evidence/m1-gate-dry-run.txt)。该 dry-run 不代表 M1 已执行。
+
 **范围外**：M0 未切换、删除、移动或替换任何原型运行代码，未 checkout 上游工作树，未安装上游依赖，未创建远端 fork，未 push、发布或启动 M1。
 
-**残余风险**：Git 恢复分支不是异地备份；`DISABLED` 通过无效 push URL 防止常规误操作，但不构成操作系统级网络隔离；GPL-3.0 与商标仍需发布前法律复核；锁定 release 可能落后于 `master` 的修复；该 tag 的 Edge target 是 MV2，不能作为 Edge MV3 证据；M1 的 install/lint/test/build 路径已写入脚本但本轮按边界未执行，工作树替换仍需再次确认。
+**残余风险**：Git 恢复分支不是异地备份；`DISABLED` 通过无效 push URL 防止常规误操作，但不构成操作系统级网络隔离；GPL-3.0 与商标仍需发布前法律复核；锁定 release 可能落后于 `master` 的修复；该 tag 的 Edge target 是 MV2，不能作为 Edge MV3 证据；当前项目环境 Node `v25.9.0`、pnpm `10.17.1` 与 M1 固定的 Node `v22.14.0`、pnpm `10.7.1` 不符，M1 开始前必须切换；M1 的 install/lint/test/build 本轮未执行，工作树替换仍需再次确认。
