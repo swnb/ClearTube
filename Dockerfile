@@ -41,11 +41,7 @@ RUN --mount=type=cache,target=/pnpm-store,id=browser-extension-pnpm \
         --frozen-lockfile \
         --prefer-offline \
         --ignore-scripts && \
-    # FIXME: Remove --scope=@adguard/dnr-converter and --scope=@adguard/dnr-rulesets
-    # after publishing these packages to npm and before merging to master.
-    # Once published, use the npm versions in package.json and link via
-    # link-tsurlfilter.sh (same as other tsurlfilter packages).
-    npx lerna run build --scope=@adguard/tswebextension --scope=@adguard/dnr-converter --scope=@adguard/dnr-rulesets --include-dependencies
+    npx lerna run build --scope=@adguard/tswebextension --include-dependencies
 
 # ============================================================================
 # Stage: deps

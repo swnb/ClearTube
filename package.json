@@ -142,8 +142,7 @@
     },
     "dependencies": {
         "@adguard/agtree": "4.1.1",
-        "@adguard/css-tokenizer": "^1.2.0",
-        "@adguard/dnr-converter": "link:../tsurlfilter/packages/dnr-converter",
+        "@adguard/dnr-converter": "1.0.0-alpha.2",
         "@adguard/filters-downloader": "2.4.4",
         "@adguard/logger": "2.0.0",
         "@adguard/scriptlets": "2.4.2",
@@ -194,8 +193,7 @@
         "overrides": {
             "@adguard/tswebextension": "link:../tsurlfilter/packages/tswebextension",
             "@adguard/tsurlfilter": "link:../tsurlfilter/packages/tsurlfilter",
-            "@adguard/dnr-rulesets": "link:../tsurlfilter/packages/dnr-rulesets",
-            "@adguard/dnr-converter": "link:../tsurlfilter/packages/dnr-converter"
+            "@adguard/dnr-rulesets": "link:../tsurlfilter/packages/dnr-rulesets"
         }
     }
 }
