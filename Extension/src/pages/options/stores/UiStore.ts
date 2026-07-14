@@ -28,6 +28,7 @@ import { nanoid } from 'nanoid';
 import { type InvalidStaticResultData, type InvalidDynamicResultData } from '../../../background/services/rules-limits';
 import { translator } from '../../../common/translators/translator';
 import { NotificationType, type NotificationParams } from '../../common/types';
+import { isDuplicateNotification } from '../../common/utils/notifications';
 import { messenger } from '../../services/messenger';
 // TODO: Maybe not import from components folder here?
 import { getDynamicWarningMessage, getStaticWarningMessage } from '../../common/utils/rules-limits-messages';
@@ -84,18 +85,7 @@ class UiStore {
     @action.bound
     addNotification(params: NotificationParams) {
         const isNotificationAlreadyPresent = this.notifications
-            .some((notification) => {
-                if (notification.type !== params.type) {
-                    return false;
-                }
-                // Prefer stable keys when either side provides one: ReactNode
-                // (JSX) text can't be compared by reference. Fall back to text
-                // comparison for plain-string notifications.
-                if (params.dedupeKey !== undefined || notification.dedupeKey !== undefined) {
-                    return notification.dedupeKey === params.dedupeKey;
-                }
-                return notification.text === params.text;
-            });
+            .some((notification) => isDuplicateNotification(notification, params));
 
         if (isNotificationAlreadyPresent) {
             return null;

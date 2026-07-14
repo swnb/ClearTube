@@ -24,15 +24,14 @@ import classNames from 'classnames';
 
 import { translator } from '../../../../common/translators/translator';
 import { Icon } from '../../../common/components/ui/Icon';
-import { Highlight } from '../../../common/components/ui/Highlight';
 
+import { HighlightedText } from './HighlightedText';
+import { type RuleHtmlRenderer } from './rule-highlighter';
 import {
     type RuleLineGroup,
     RuleIconType,
     classifyRule,
 } from './rule-parser';
-import { type RuleHtmlRenderer } from './rule-highlighter';
-import { stripCommentMarkerFromHtml } from './strip-comment-marker';
 
 import styles from './RuleRow.module.pcss';
 
@@ -98,9 +97,16 @@ interface RuleRowProps {
  *
  * Memoized: the virtualizer re-renders {@link UserRulesList} on every scroll
  * range change, but each row's props (`group` from a memoized list, the
- * singleton `highlightHtml`, and the keystroke-only `searchTerm`) are stable, so
- * a shallow comparison skips the expensive WASM highlighting re-computation for
- * unchanged rows.
+ * singleton `highlightHtml`, and the debounced `searchTerm`) are stable across
+ * keystrokes, so a shallow comparison skips the expensive WASM highlighting
+ * re-computation for unchanged rows.
+ *
+ * Note: mutations such as toggling a single rule re-run
+ * `parseRuleLines`/`groupLines`/`filterGroups`, allocating brand-new group
+ * objects for *every* line. That defeats this component's shallow `group`
+ * prop check on all rows, so the expensive per-line highlighting lives in the
+ * memoized {@link HighlightedText} child, which keys off the immutable string
+ * values rather than the parent object references.
  *
  * @param props Component props.
  *
@@ -149,50 +155,6 @@ export const RuleRow = React.memo(({
         </div>
     );
 
-    /**
-     * Renders a single line's text: colorized syntax HTML when a highlighter is
-     * available (the highlighter also wraps search-term matches while a search
-     * is active), otherwise plain search-match highlighting.
-     *
-     * @param htmlInput Text passed to the syntax highlighter. For comments this
-     * is the full text (including the marker) so it is tokenized correctly.
-     * @param plainText Text used for the plain search-highlight fallback (with
-     * the comment marker already stripped).
-     * @param stripMarker Whether to strip the leading comment marker from the
-     * highlighted HTML.
-     *
-     * @returns React content for the line.
-     */
-    const renderLineContent = (htmlInput: string, plainText: string, stripMarker: boolean) => {
-        if (highlightHtml) {
-            // The renderer (from @adguard/rules-editor) HTML-escapes the rule
-            // text and emits only <span class> markup, so this cannot inject
-            // executable HTML from rule content. When a search term is active it
-            // wraps matches itself, so matches spanning several syntax tokens are
-            // highlighted correctly.
-            const search = term.length > 0
-                ? { searchTerm: term, searchClassName: styles.highlight }
-                : undefined;
-            let html = highlightHtml(htmlInput, search);
-            if (stripMarker) {
-                html = stripCommentMarkerFromHtml(html);
-            }
-            return (
-                <span
-                    // eslint-disable-next-line react/no-danger
-                    dangerouslySetInnerHTML={{ __html: html }}
-                />
-            );
-        }
-        return (
-            <Highlight
-                text={plainText}
-                term={term}
-                highlightClassName={styles.highlight}
-            />
-        );
-    };
-
     if (isComment) {
         return (
             <div className={styles.row}>
@@ -205,7 +167,13 @@ export const RuleRow = React.memo(({
                     <div className={styles.commentText}>
                         {lines.map((line) => (
                             <span key={line.lineIndex} className={styles.commentLine}>
-                                {renderLineContent(line.trimmedText, line.displayText, true)}
+                                <HighlightedText
+                                    htmlInput={line.trimmedText}
+                                    plainText={line.displayText}
+                                    term={term}
+                                    highlightHtml={highlightHtml}
+                                    stripMarker
+                                />
                             </span>
                         ))}
                     </div>
@@ -244,7 +212,13 @@ export const RuleRow = React.memo(({
                     aria-hidden="true"
                 />
                 <span className={styles.ruleText}>
-                    {renderLineContent(ruleLine.displayText, ruleLine.displayText, false)}
+                    <HighlightedText
+                        htmlInput={ruleLine.displayText}
+                        plainText={ruleLine.displayText}
+                        term={term}
+                        highlightHtml={highlightHtml}
+                        stripMarker={false}
+                    />
                 </span>
             </div>
             {actions}

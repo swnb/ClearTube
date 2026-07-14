@@ -79,27 +79,22 @@ const TOGGLE_SAVE_DEBOUNCE_MS = 300;
  *
  * @param props Component props.
  * @param props.disabled Whether the list is disabled (grayed out) when user rules are toggled off.
- * @param props.initialRules Optional preloaded rules string. When provided, it is used as the
- * initial content instead of fetching from the background, enabling optimistic
- * rendering after the Edit → View toggle without waiting for the save to complete.
  * @param props.onCreateRule Callback invoked when the "Create rule" button is clicked.
  * @param props.onEditRule Callback invoked with a 0-based line index when a rule's Edit button is clicked.
  * @param props.addNotification Callback used to show a snackbar notification (e.g. after deleting a rule).
  */
 export const UserRulesList: FC<{
     disabled?: boolean;
-    initialRules?: string;
     onCreateRule?: () => void;
     onEditRule?: (lineIndex: number) => void;
     addNotification?: (params: NotificationParams) => string | null;
 }> = ({
     disabled = false,
-    initialRules,
     onCreateRule,
     onEditRule,
     addNotification,
 }) => {
-    const [userRules, setUserRules] = useState(initialRules ?? '');
+    const [userRules, setUserRules] = useState('');
     const { setUserRulesExportAvailableState } = useContext(userRulesEditorStore);
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
@@ -162,9 +157,13 @@ export const UserRulesList: FC<{
      * @param lineIndex Zero-based index of the raw line within the rules text.
      * @param disabled Whether the rule should be disabled (marker added).
      */
+    // Reads userRules via the ref (not the closure) so this callback keeps a
+    // stable identity across mutations — otherwise every toggle/delete would
+    // recreate it and force every memoized RuleRow (incl. WASM highlighting)
+    // to re-render. The ref mirrors userRules synchronously on each render.
     const handleToggleRuleDisabled = useCallback(
         (lineIndex: number, disabled: boolean) => {
-            const prev = userRules;
+            const prev = userRulesRef.current;
             const next = setRuleDisabled(prev, lineIndex, disabled);
             const mutationSeq = mutationSeqRef.current + 1;
             mutationSeqRef.current = mutationSeq;
@@ -172,7 +171,7 @@ export const UserRulesList: FC<{
             setUserRulesExportAvailableState(next.trim().length > 0);
             saveToggleDebounced(next, prev, mutationSeq);
         },
-        [userRules, saveToggleDebounced, setUserRulesExportAvailableState],
+        [saveToggleDebounced, setUserRulesExportAvailableState],
     );
 
     useEffect(() => {
@@ -183,12 +182,6 @@ export const UserRulesList: FC<{
     }, [setSearchTermDebounced, saveToggleDebounced]);
 
     useEffect(() => {
-        // When initial rules are provided (optimistic Edit → View transition),
-        // skip the background fetch — the content is already the latest.
-        if (initialRules !== undefined) {
-            return;
-        }
-
         const fetchUserRules = async () => {
             try {
                 const { userRules: rules } = await messenger.getUserRulesEditorData();
@@ -213,8 +206,14 @@ export const UserRulesList: FC<{
 
         const refetch = async () => {
             try {
+                // Capture the mutation sequence before the async fetch. A
+                // UserFilterUpdated event can fire from our own local save; if a
+                // newer toggle/delete (persistRules) supersedes it while this
+                // refetch is in flight, applying the stale result here would
+                // briefly revert the optimistic update — visible as UI flicker.
+                const seq = mutationSeqRef.current;
                 const { userRules: rules } = await messenger.getUserRulesEditorData();
-                if (!cancelled) {
+                if (!cancelled && seq === mutationSeqRef.current) {
                     setUserRules(rules);
                     setUserRulesExportAvailableState(rules.trim().length > 0);
                 }
@@ -394,7 +393,7 @@ export const UserRulesList: FC<{
      * @param group The rule line group to delete.
      */
     const handleDeleteRequest = useCallback(async (group: RuleLineGroup) => {
-        const previousRules = userRules;
+        const previousRules = userRulesRef.current;
         const indices = group.lines.map((line) => line.lineIndex);
         const nextRules = deleteLinesFromRules(previousRules, indices);
 
@@ -426,7 +425,7 @@ export const UserRulesList: FC<{
                 onClick: () => handleUndoDelete(previousRules),
             }],
         });
-    }, [userRules, persistRules, addNotification, handleUndoDelete]);
+    }, [persistRules, addNotification, handleUndoDelete]);
 
     const renderBody = () => {
         if (ruleGroups.length === 0) {
@@ -483,7 +482,7 @@ export const UserRulesList: FC<{
                             >
                                 <RuleRow
                                     group={group}
-                                    searchTerm={searchTerm}
+                                    searchTerm={debouncedSearchTerm}
                                     highlightHtml={highlightHtml ?? undefined}
                                     onEdit={handleEditRequest}
                                     onDelete={handleDeleteRequest}

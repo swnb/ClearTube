@@ -96,14 +96,14 @@ export const UserRulesMenu = observer(() => {
                 await messenger.saveUserRules(merged);
                 uiStore.addNotification({
                     type: NotificationType.Success,
-                    text: translator.getMessage('options_userfilter_import_success'),
+                    text: translator.getMessage('options_user_rules_import_success'),
                 });
             }
         } catch (e) {
             logger.debug('[ext.UserRulesMenu]: import error:', e);
             uiStore.addNotification({
                 type: NotificationType.Error,
-                text: translator.getMessage('options_userfilter_import_error'),
+                text: translator.getMessage('options_user_rules_import_error'),
             });
         } finally {
             importingRef.current = false;
@@ -136,7 +136,7 @@ export const UserRulesMenu = observer(() => {
             await messenger.saveUserRules('');
             uiStore.addNotification({
                 type: NotificationType.Success,
-                text: translator.getMessage('options_userfilter_delete_all_success'),
+                text: translator.getMessage('options_user_rules_delete_all_success'),
             });
         } catch (e) {
             logger.error('[ext.UserRulesMenu]: failed to delete all user rules:', e);
@@ -197,16 +197,16 @@ export const UserRulesMenu = observer(() => {
                     onClick={handleDeleteAllClick}
                     disabled={actionsBlocked || !editorStore.userRulesExportAvailable}
                 >
-                    {translator.getMessage('options_userfilter_delete_all')}
+                    {translator.getMessage('options_user_rules_delete_all')}
                 </button>
             </MenuDropDown>
             <ConfirmModal
-                title={translator.getMessage('options_userfilter_delete_all_confirm_title')}
-                subtitle={translator.getMessage('options_userfilter_delete_all_confirm_subtitle')}
+                title={translator.getMessage('options_user_rules_delete_all_confirm_title')}
+                subtitle={translator.getMessage('options_user_rules_delete_all_confirm_subtitle')}
                 isOpen={isConfirmOpen}
                 setIsOpen={setIsConfirmOpen}
                 onConfirm={handleDeleteConfirm}
-                customConfirmTitle={translator.getMessage('options_userfilter_delete_all')}
+                customConfirmTitle={translator.getMessage('options_user_rules_delete_all')}
             />
         </>
     );

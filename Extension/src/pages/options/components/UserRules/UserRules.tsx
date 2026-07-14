@@ -44,7 +44,7 @@ import { type ViewModeValue, ViewMode } from '../../../common/components/UserRul
 import { UserRulesSwitcher } from './UserRulesSwitcher';
 import { UserScriptsApiWarningForUserRules } from './UserScriptsApiWarningForUserRules';
 import { UserRulesList } from './UserRulesList';
-import { LINE_TERMINATOR_RE } from './rule-parser';
+import { LINE_TERMINATOR_RE, ensureTrailingEmptyLine } from './rule-parser';
 import { UserRulesMenu } from './UserRulesMenu';
 
 import './styles.pcss';
@@ -139,11 +139,15 @@ const UserRules = observer(() => {
         await messenger.setEditorStorageContent('');
 
         const { content } = await messenger.getUserRules();
-        // Guarantee a trailing empty line to type into (editor lines are 1-based).
-        // Uses the same newline regex as parseRuleLines / deleteLinesFromRules.
-        const seeded = content.length === 0 || new RegExp(`${LINE_TERMINATOR_RE.source}$`).test(content)
-            ? content
-            : `${content}\n`;
+
+        // Guarantee a trailing empty line to type into, regardless of whether
+        // the stored rules end with zero, one, or several line terminators.
+        // `ensureTrailingEmptyLine` normalises them to a single trailing
+        // newline; the editor then treats that as one blank line at the bottom.
+        const seeded = ensureTrailingEmptyLine(content);
+        // Editor lines are 1-based; `split` on the seeded text yields one entry
+        // per line plus a trailing empty string, so its length is the 1-based
+        // number of the blank line at the bottom.
         const lastLine = seeded.split(LINE_TERMINATOR_RE).length;
 
         await messenger.setEditorStorageContent(seeded);

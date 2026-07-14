@@ -32,6 +32,7 @@ import {
     groupLines,
     filterGroups,
     deleteLinesFromRules,
+    ensureTrailingEmptyLine,
 } from '../../../../../../Extension/src/pages/options/components/UserRules/rule-parser';
 
 /**
@@ -498,5 +499,76 @@ describe('toggle preserves list structure (virtualizer cache stays valid)', () =
         // Searching narrows the visible groups (count/indices change).
         expect(structuralSignature(groupLines(parseRuleLines(text)), 'block'))
             .not.toBe(base);
+    });
+});
+
+describe('ensureTrailingEmptyLine', () => {
+    it('returns the empty string unchanged (one blank line to type on)', () => {
+        expect(ensureTrailingEmptyLine('')).toBe('');
+    });
+
+    it('appends a line terminator when there is none', () => {
+        expect(ensureTrailingEmptyLine('||example.org^')).toBe('||example.org^\n');
+    });
+
+    it('does not add a second terminator when one already exists', () => {
+        // A single trailing newline already starts an empty line below.
+        expect(ensureTrailingEmptyLine('||a.com^\n||b.com^\n'))
+            .toBe('||a.com^\n||b.com^\n');
+    });
+
+    it('collapses several trailing line terminators into one', () => {
+        // Regression: previously only the presence of a terminator was checked,
+        // leaving extra blank lines and placing the cursor on the wrong line.
+        expect(ensureTrailingEmptyLine('||a.com^\n||b.com^\n\n\n'))
+            .toBe('||a.com^\n||b.com^\n');
+    });
+
+    it('normalises CRLF-only trailing terminators too', () => {
+        expect(ensureTrailingEmptyLine('||a.com^\r\n||b.com^\r\n'))
+            .toBe('||a.com^\r\n||b.com^\n');
+    });
+
+    it('never strips internal line terminators', () => {
+        // Regression guard for the regex: without a non-capturing group the
+        // alternation `\\r\\n|\\r|\\n+$` matches internal terminators too.
+        expect(ensureTrailingEmptyLine('! header\n\n||example.org^\n'))
+            .toBe('! header\n\n||example.org^\n');
+    });
+
+    it('yields a trailing empty line for every input shape', () => {
+        const cases = [
+            '',
+            'rule1',
+            'rule1\nrule2',
+            'rule1\nrule2\n',
+            'rule1\nrule2\n\n',
+            'rule1\r\nrule2\r\n',
+        ];
+        for (const input of cases) {
+            const result = ensureTrailingEmptyLine(input);
+            // Either empty (the editor's single blank line) or ends with a
+            // line terminator whose following line is empty.
+            const endsWithEmptyLine = result.length === 0
+                || /(?:\r\n|\r|\n)$/.test(result);
+            expect(endsWithEmptyLine, `for input ${JSON.stringify(input)}`).toBe(true);
+        }
+    });
+
+    it('produced text has exactly one trailing line after splitting', () => {
+        const cases = ['||a.com^', '||a.com^\n||b.com^\n\n', '||a.com^\r\n||b.com^\r\n'];
+        const LINE_TERMINATOR_RE = /\r\n|\r|\n/;
+        for (const input of cases) {
+            const result = ensureTrailingEmptyLine(input);
+            const parts = result.split(LINE_TERMINATOR_RE);
+            // Exactly one trailing empty string entry => one blank line at bottom.
+            expect(parts[parts.length - 1], `for input ${JSON.stringify(input)}`).toBe('');
+            // And at most one trailing empty entry: the second-to-last must be
+            // non-empty (a real rule), proving no extra blank lines remain.
+            if (parts.length > 1) {
+                expect(parts[parts.length - 2], `for input ${JSON.stringify(input)}`)
+                    .not.toBe('');
+            }
+        }
     });
 });

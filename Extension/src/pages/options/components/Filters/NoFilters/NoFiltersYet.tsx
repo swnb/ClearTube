@@ -32,7 +32,7 @@ const NoFiltersYet = () => (
     <div className="no-search-match">
         <Icon
             id="#no-filters-yet"
-            className="no-search-match__no-search-match-yet-icon icon--gray-default"
+            className="no-search-match__icon icon--gray-default"
             aria-hidden="true"
         />
         <div>{translator.getMessage('options_empty_custom_filter')}</div>

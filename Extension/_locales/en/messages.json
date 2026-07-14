@@ -858,22 +858,22 @@
     "options_userfilter_import": {
         "message": "Import"
     },
-    "options_userfilter_delete_all": {
+    "options_user_rules_delete_all": {
         "message": "Delete all"
     },
-    "options_userfilter_delete_all_confirm_title": {
+    "options_user_rules_delete_all_confirm_title": {
         "message": "Delete all?"
     },
-    "options_userfilter_delete_all_confirm_subtitle": {
+    "options_user_rules_delete_all_confirm_subtitle": {
         "message": "All user rules will be permanently deleted"
     },
-    "options_userfilter_delete_all_success": {
+    "options_user_rules_delete_all_success": {
         "message": "All user rules deleted"
     },
-    "options_userfilter_import_success": {
+    "options_user_rules_import_success": {
         "message": "User rules successfully imported"
     },
-    "options_userfilter_import_error": {
+    "options_user_rules_import_error": {
         "message": "Failed to import user rules. Please try again"
     },
     "options_user_rules_menu": {

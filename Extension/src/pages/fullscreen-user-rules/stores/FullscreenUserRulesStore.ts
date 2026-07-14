@@ -33,6 +33,7 @@ import { logger } from '../../../common/logger';
 import { translator } from '../../../common/translators/translator';
 import { type SettingOption, type Settings } from '../../../background/schema';
 import { type NotificationParams, NotificationType } from '../../common/types';
+import { isDuplicateNotification } from '../../common/utils/notifications';
 import { type TelemetryEventName, type TelemetryActionToScreenMap } from '../../../common/telemetry';
 
 /**
@@ -130,18 +131,7 @@ export class FullscreenUserRulesStore {
     @action
     addNotification(params: NotificationParams): string | null {
         const isNotificationAlreadyPresent = this.notifications
-            .some((notification) => {
-                if (notification.type !== params.type) {
-                    return false;
-                }
-                // Prefer stable keys when either side provides one: ReactNode
-                // (JSX) text can't be compared by reference. Fall back to text
-                // comparison for plain-string notifications.
-                if (params.dedupeKey !== undefined || notification.dedupeKey !== undefined) {
-                    return notification.dedupeKey === params.dedupeKey;
-                }
-                return notification.text === params.text;
-            });
+            .some((notification) => isDuplicateNotification(notification, params));
 
         if (isNotificationAlreadyPresent) {
             return null;

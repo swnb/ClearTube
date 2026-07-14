@@ -256,62 +256,90 @@ export interface DeferredEditorHandle {
  *
  * @returns The deferred handle together with `attach`/`detach` controls.
  */
+type WriteMethodName = (
+    | 'setValue'
+    | 'setCursor'
+    | 'setWrap'
+    | 'setReadOnly'
+    | 'focus'
+);
+
+type WriteArg<M extends WriteMethodName> =
+    Parameters<EditorHandle[M]>[0];
+
+type WriteOp<M extends WriteMethodName> = {
+    method: M;
+    value: WriteArg<M>;
+};
+
 export const createDeferredEditorHandle = (): DeferredEditorHandle => {
     let real: EditorHandle | null = null;
 
     // Once detached (on unmount), the handle is dead: there is no second
     // `attach` to replay buffered state, so writes must be dropped rather than
-    // captured in pending vars that would never be flushed.
+    // captured in pending state that would never be flushed.
     let detached = false;
 
-    // State captured before the underlying view exists, replayed on attach.
-    let pendingValue: string | undefined;
-    let pendingCursor: EditorCursor | undefined;
-    let pendingWrap: boolean | undefined;
-    let pendingReadOnly: boolean | undefined;
-    let pendingFocus = false;
+    // Buffered state captured before the underlying view exists, replayed in
+    // call order on attach. Only the setters (`setValue`, `setCursor`,
+    // `setWrap`, `setReadOnly`, `focus`) are buffered; the readers
+    // (`getValue`, `getCursor`) return a sync default instead.
+    const pending: WriteOp<WriteMethodName>[] = [];
+
+    // Last buffered value per reader, used before the view exists. Readers are
+    // not in the queued `WriteOp` shape (they return, they don't replay), so
+    // they are tracked separately by key.
+    const pendingReads: {
+        value: string;
+        cursor: EditorCursor;
+    } = {
+        value: '',
+        cursor: { line: 1, ch: 0 },
+    };
+
+    const dispatch = <M extends WriteMethodName>(
+        method: M,
+        ...args: Parameters<EditorHandle[M]>
+    ): void => {
+        if (real) {
+            (real[method] as (...a: Parameters<EditorHandle[M]>) => void)(...args);
+        } else if (!detached) {
+            // Only the first positional arg matters for every setter on
+            // EditorHandle; focus carries no arg.
+            pending.push({
+                method,
+                value: args[0] as WriteArg<M>,
+            });
+        }
+    };
 
     const handle: EditorHandle = {
         getValue() {
-            return real ? real.getValue() : (pendingValue ?? '');
+            return real ? real.getValue() : pendingReads.value;
         },
         setValue(value: string) {
-            if (real) {
-                real.setValue(value);
-            } else if (!detached) {
-                pendingValue = value;
+            if (!real) {
+                pendingReads.value = value;
             }
+            dispatch('setValue', value);
         },
         getCursor() {
-            return real ? real.getCursor() : (pendingCursor ?? { line: 1, ch: 0 });
+            return real ? real.getCursor() : pendingReads.cursor;
         },
         setCursor(cursor: EditorCursor) {
-            if (real) {
-                real.setCursor(cursor);
-            } else if (!detached) {
-                pendingCursor = cursor;
+            if (!real) {
+                pendingReads.cursor = cursor;
             }
+            dispatch('setCursor', cursor);
         },
         setWrap(enabled: boolean) {
-            if (real) {
-                real.setWrap(enabled);
-            } else if (!detached) {
-                pendingWrap = enabled;
-            }
+            dispatch('setWrap', enabled);
         },
         setReadOnly(enabled: boolean) {
-            if (real) {
-                real.setReadOnly(enabled);
-            } else if (!detached) {
-                pendingReadOnly = enabled;
-            }
+            dispatch('setReadOnly', enabled);
         },
         focus() {
-            if (real) {
-                real.focus();
-            } else if (!detached) {
-                pendingFocus = true;
-            }
+            dispatch('focus');
         },
     };
 
@@ -320,29 +348,17 @@ export const createDeferredEditorHandle = (): DeferredEditorHandle => {
         attach(view: EditorView, compartments: EditorCompartments) {
             real = createEditorHandle(view, compartments);
 
-            // Replay buffered state. `setValue` moves the cursor to the end, so
-            // it must run before `setCursor` to preserve the requested position.
-            if (pendingValue !== undefined) {
-                real.setValue(pendingValue);
-            }
-            if (pendingWrap !== undefined) {
-                real.setWrap(pendingWrap);
-            }
-            if (pendingReadOnly !== undefined) {
-                real.setReadOnly(pendingReadOnly);
-            }
-            if (pendingCursor !== undefined) {
-                real.setCursor(pendingCursor);
-            }
-            if (pendingFocus) {
-                real.focus();
+            // Replay buffered writes in call order. Because entries are
+            // appended in the order they were made, `setValue` runs before
+            // a subsequent `setCursor` — preserving the cursor position the
+            // comment above relied on (setValue moves the cursor to the end).
+            for (const { method, value } of pending) {
+                // Same narrowing as in `dispatch`: each setter takes exactly
+                // one argument that `WriteOp` holds in `value`.
+                (real[method] as (v: typeof value) => void)(value);
             }
 
-            pendingValue = undefined;
-            pendingCursor = undefined;
-            pendingWrap = undefined;
-            pendingReadOnly = undefined;
-            pendingFocus = false;
+            pending.length = 0;
         },
         detach() {
             real = null;

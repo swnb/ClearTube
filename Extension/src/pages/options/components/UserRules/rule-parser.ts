@@ -34,6 +34,32 @@ export const LINE_TERMINATOR_RE = /\r\n|\r|\n/;
 const CAPTURING_LINE_TERMINATOR_RE = new RegExp(`(${LINE_TERMINATOR_RE.source})`);
 
 /**
+ * Matches every line terminator at the very end of the user-rules text.
+ */
+const TRAILING_LINE_TERMINATORS_RE = new RegExp(`(?:${LINE_TERMINATOR_RE.source})+$`);
+
+/**
+ * Returns a copy of {@link rulesText} guaranteed to end with exactly one empty
+ * line — i.e. a single trailing line terminator that starts a new, empty line
+ * the cursor can sit on.
+ *
+ * Used by the "Create rule" handler to make sure the editor always opens on a
+ * fresh blank line at the bottom, regardless of whether the stored rules end
+ * with zero, one, or several line terminators.
+ *
+ * @param rulesText Full user-rules text.
+ *
+ * @returns Text that ends with exactly one line terminator (or the empty
+ * string, which the editor treats as a single blank line).
+ */
+export function ensureTrailingEmptyLine(rulesText: string): string {
+    if (rulesText.length === 0) {
+        return rulesText;
+    }
+    return `${rulesText.replace(TRAILING_LINE_TERMINATORS_RE, '')}\n`;
+}
+
+/**
  * Visual icon type for a rule list item.
  */
 export enum RuleIconType {
@@ -407,7 +433,7 @@ export function deleteLinesFromRules(rulesText: string, lineIndices: number[]): 
     // [content, terminator, content, terminator, ..., content]. Even positions
     // are line contents (aligned with parseRuleLines indices); odd positions are
     // the terminators that followed them.
-    const parts = rulesText.split(new RegExp(`(${LINE_TERMINATOR_RE.source})`));
+    const parts = rulesText.split(CAPTURING_LINE_TERMINATOR_RE);
     const numLines = Math.ceil(parts.length / 2);
 
     // Find the highest line index that is kept so we can drop any orphaned

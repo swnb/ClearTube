@@ -144,7 +144,7 @@ describe('UserRulesMenu', () => {
         expect(screen.getByText('options_rule_syntax')).toBeTruthy();
         expect(screen.getByText('options_userfilter_import')).toBeTruthy();
         expect(screen.getByText('options_userfilter_export')).toBeTruthy();
-        expect(screen.getByText('options_userfilter_delete_all')).toBeTruthy();
+        expect(screen.getByText('options_user_rules_delete_all')).toBeTruthy();
     });
 
     it('rule syntax item is an external link', async () => {
@@ -178,7 +178,7 @@ describe('UserRulesMenu', () => {
         expect(addNotification).toHaveBeenCalledWith(
             expect.objectContaining({
                 type: NotificationType.Success,
-                text: 'options_userfilter_import_success',
+                text: 'options_user_rules_import_success',
             }),
         );
     });
@@ -222,7 +222,7 @@ describe('UserRulesMenu', () => {
         mountMenu();
         openMenu();
         expect(screen.getByText('options_userfilter_export').closest('button')?.disabled).toBe(true);
-        expect(screen.getByText('options_userfilter_delete_all').closest('button')?.disabled).toBe(true);
+        expect(screen.getByText('options_user_rules_delete_all').closest('button')?.disabled).toBe(true);
     });
 
     it('exports the user filter when there are rules', () => {
@@ -239,7 +239,7 @@ describe('UserRulesMenu', () => {
         editorStoreMock.userRulesExportAvailable = true;
         mountMenu();
         openMenu();
-        fireEvent.click(screen.getByText('options_userfilter_delete_all'));
+        fireEvent.click(screen.getByText('options_user_rules_delete_all'));
 
         const confirm = await screen.findByTestId('confirm-ok');
         fireEvent.click(confirm);
@@ -251,7 +251,7 @@ describe('UserRulesMenu', () => {
         // not desync with the now-empty backend on the next UserFilterUpdated.
         expect(editorStoreMock.setUserRulesEditorContentChangedState).toHaveBeenCalledWith(false);
         expect(addNotification).toHaveBeenCalledWith(
-            expect.objectContaining({ text: 'options_userfilter_delete_all_success' }),
+            expect.objectContaining({ text: 'options_user_rules_delete_all_success' }),
         );
     });
 
@@ -259,7 +259,7 @@ describe('UserRulesMenu', () => {
         editorStoreMock.userRulesExportAvailable = true;
         mountMenu();
         openMenu();
-        fireEvent.click(screen.getByText('options_userfilter_delete_all'));
+        fireEvent.click(screen.getByText('options_user_rules_delete_all'));
         // Do not click confirm.
         expect(messenger.saveUserRules).not.toHaveBeenCalled();
     });
@@ -276,7 +276,7 @@ describe('UserRulesMenu', () => {
         mountMenu({ store });
         openMenu();
         expect(screen.getByText('options_userfilter_export').closest('button')?.disabled).toBe(true);
-        expect(screen.getByText('options_userfilter_delete_all').closest('button')?.disabled).toBe(true);
+        expect(screen.getByText('options_user_rules_delete_all').closest('button')?.disabled).toBe(true);
 
         await act(async () => {
             runInAction(() => {
@@ -285,7 +285,7 @@ describe('UserRulesMenu', () => {
         });
 
         expect(screen.getByText('options_userfilter_export').closest('button')?.disabled).toBe(false);
-        expect(screen.getByText('options_userfilter_delete_all').closest('button')?.disabled).toBe(false);
+        expect(screen.getByText('options_user_rules_delete_all').closest('button')?.disabled).toBe(false);
     });
 
     it('shows the import error when the file has the wrong extension', async () => {
@@ -307,7 +307,7 @@ describe('UserRulesMenu', () => {
             expect(addNotification).toHaveBeenCalledWith(
                 expect.objectContaining({
                     type: NotificationType.Error,
-                    text: 'options_userfilter_import_error',
+                    text: 'options_user_rules_import_error',
                 }),
             );
         });
@@ -334,7 +334,7 @@ describe('UserRulesMenu', () => {
             expect(addNotification).toHaveBeenCalledWith(
                 expect.objectContaining({
                     type: NotificationType.Error,
-                    text: 'options_userfilter_import_error',
+                    text: 'options_user_rules_import_error',
                 }),
             );
         });

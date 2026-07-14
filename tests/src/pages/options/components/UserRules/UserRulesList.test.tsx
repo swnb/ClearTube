@@ -413,9 +413,14 @@ describe('UserRulesList', () => {
         expect(saveUserRules).toHaveBeenCalledTimes(2);
     });
 
-    it('updates export availability during an optimistic toggle from initial rules', async () => {
+    it('updates export availability during an optimistic toggle', async () => {
         saveUserRules.mockResolvedValue(undefined);
-        render(<UserRulesList initialRules="||example.org^" />);
+        getUserRulesEditorData.mockResolvedValue({ userRules: '||example.org^' });
+        render(<UserRulesList />);
+
+        await waitFor(() => {
+            expect(screen.getByText('||example.org^')).toBeTruthy();
+        });
 
         const checkbox = screen.getByRole('checkbox', { name: '||example.org^' });
         fireEvent.click(checkbox);

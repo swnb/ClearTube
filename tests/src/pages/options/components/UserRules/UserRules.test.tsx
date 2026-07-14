@@ -78,14 +78,20 @@ vi.mock('../../../../../../Extension/src/pages/options/components/UserRules/User
     /* eslint-disable react/require-default-props */
     UserRulesList: ({
         disabled,
-        initialRules,
-    }: { disabled?: boolean; initialRules?: string }) => React.createElement(
+        onCreateRule,
+    }: { disabled?: boolean; onCreateRule?: () => void }) => React.createElement(
         'div',
         {
             'data-testid': 'user-rules-list',
             'data-disabled': disabled ? 'true' : 'false',
-            'data-initial-rules': initialRules ?? '',
         },
+        onCreateRule
+            ? React.createElement('button', {
+                type: 'button',
+                'data-testid': 'create-rule',
+                onClick: onCreateRule,
+            }, 'create-rule')
+            : null,
     ),
     /* eslint-enable react/require-default-props */
 }));
@@ -128,6 +134,7 @@ vi.mock('../../../../../../Extension/src/pages/services/messenger', () => ({
         openFullscreenUserRules: vi.fn(),
         closeFullscreenUserRules: vi.fn(),
         setEditorStorageContent: vi.fn().mockResolvedValue(undefined),
+        getUserRules: vi.fn().mockResolvedValue({ content: '' }),
     },
 }));
 
@@ -233,6 +240,7 @@ const createEditorStore = ({
         editorValue,
         savingService,
         setUserRulesEditorContentChangedState: vi.fn(),
+        setCursorPosition: vi.fn(),
         // Real XState saves are async (messenger.saveUserRules in the
         // background), so emit on a microtask to allow React renders between
         // transitions — matching production behaviour.
@@ -394,5 +402,100 @@ describe('UserRules view/edit toggle', () => {
         expect(clearCalls).toHaveLength(0);
         // But closeFullscreenUserRules IS called right away.
         expect(messenger.closeFullscreenUserRules).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('UserRules create rule', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        localStorage.setItem(VIEW_MODE_STORAGE_KEY, ViewMode.List);
+        vi.clearAllMocks();
+    });
+
+    afterEach(() => {
+        cleanup();
+    });
+
+    const createRuleButton = () => screen.getByTestId('create-rule');
+
+    /**
+     * Returns the stored content and cursor that handleCreateRule produced:
+     * the last non-empty `setEditorStorageContent` call is the seeded rules,
+     * and the `setCursorPosition` call is where the editor will open.
+     *
+     * Must be called after awaiting the editor to appear, which guarantees
+     * the async handler has run to completion (`setViewMode` is its last step).
+     */
+    const captureSeededAndCursor = (editorStore: ReturnType<typeof createEditorStore>) => {
+        const setContents = (messenger.setEditorStorageContent as ReturnType<typeof vi.fn>)
+            .mock.calls.map(([value]) => value);
+        const seeded = setContents.filter((value) => value !== '').at(-1);
+        const setCursor = editorStore.setCursorPosition as ReturnType<typeof vi.fn>;
+        return {
+            seeded,
+            cursor: setCursor.mock.calls.at(-1)?.[0],
+        };
+    };
+
+    it('seeds a trailing empty line and opens the editor on it (no existing terminator)', async () => {
+        (messenger.getUserRules as ReturnType<typeof vi.fn>)
+            .mockResolvedValue({ content: '||example.org^' });
+        const editorStore = createEditorStore();
+        mountUserRules(createRootStoreValue(), editorStore);
+
+        fireEvent.click(createRuleButton());
+        await screen.findByTestId('user-rules-editor');
+
+        const { seeded, cursor } = captureSeededAndCursor(editorStore);
+        expect(seeded).toBe('||example.org^\n');
+        expect(cursor).toEqual({ line: 2, ch: 0 });
+        expect(screen.getByTestId('user-rules-editor')).toBeTruthy();
+    });
+
+    it('does not duplicate the trailing newline when content already ends with one', async () => {
+        (messenger.getUserRules as ReturnType<typeof vi.fn>)
+            .mockResolvedValue({ content: '||a.com^\n||b.com^\n' });
+        const editorStore = createEditorStore();
+        mountUserRules(createRootStoreValue(), editorStore);
+
+        fireEvent.click(createRuleButton());
+        await screen.findByTestId('user-rules-editor');
+
+        const { seeded, cursor } = captureSeededAndCursor(editorStore);
+        expect(seeded).toBe('||a.com^\n||b.com^\n');
+        expect(cursor).toEqual({ line: 3, ch: 0 });
+    });
+
+    it('collapses multiple trailing newlines into a single empty line before placing the cursor', async () => {
+        (messenger.getUserRules as ReturnType<typeof vi.fn>)
+            .mockResolvedValue({ content: '||a.com^\n||b.com^\n\n\n' });
+        const editorStore = createEditorStore();
+        mountUserRules(createRootStoreValue(), editorStore);
+
+        fireEvent.click(createRuleButton());
+        await screen.findByTestId('user-rules-editor');
+
+        const { seeded, cursor } = captureSeededAndCursor(editorStore);
+        expect(seeded).toBe('||a.com^\n||b.com^\n');
+        expect(cursor).toEqual({ line: 3, ch: 0 });
+    });
+
+    it('handles empty rules by opening on the single blank line (line 1)', async () => {
+        (messenger.getUserRules as ReturnType<typeof vi.fn>)
+            .mockResolvedValue({ content: '' });
+        const editorStore = createEditorStore();
+        mountUserRules(createRootStoreValue(), editorStore);
+
+        fireEvent.click(createRuleButton());
+        await screen.findByTestId('user-rules-editor');
+
+        const setContents = (messenger.setEditorStorageContent as ReturnType<typeof vi.fn>)
+            .mock.calls.map(([value]) => value);
+        // Storage is cleared ('') then seeded: for empty content it stays empty,
+        // which the editor renders as a single blank line.
+        expect(setContents.filter((value) => value === '')).toHaveLength(2);
+        const setCursor = editorStore.setCursorPosition as ReturnType<typeof vi.fn>;
+        expect(setCursor.mock.calls.at(-1)?.[0]).toEqual({ line: 1, ch: 0 });
+        expect(screen.getByTestId('user-rules-editor')).toBeTruthy();
     });
 });
