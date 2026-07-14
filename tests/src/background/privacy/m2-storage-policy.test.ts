@@ -34,6 +34,7 @@ import {
     ADGUARD_SETTINGS_KEY,
     APP_SCHEMA_VERSION,
     CLIENT_ID_KEY,
+    SCHEMA_VERSION_KEY,
 } from '../../../../Extension/src/common/constants';
 import { defaultSettings } from '../../../../Extension/src/common/settings';
 import { mockLocalStorage } from '../../../helpers';
@@ -144,6 +145,42 @@ describe('M2 privacy lifecycle policy', () => {
         expect((restartedData[ADGUARD_SETTINGS_KEY] as Record<string, unknown>)[
             SettingOption.FiltersUpdatePeriod
         ]).toBe(PRESERVED_FILTER_UPDATE_PERIOD_MS);
+    });
+
+    it('retries a schema 13 malformed-settings upgrade without stranding privacy state', async () => {
+        const privacyKeys = [CLIENT_ID_KEY, ...LEGACY_PRIVACY_KEYS];
+        const storage = mockLocalStorage({
+            ...Object.fromEntries(privacyKeys.map((key) => [key, 'legacy-value'])),
+            [SCHEMA_VERSION_KEY]: 13,
+            [ADGUARD_SETTINGS_KEY]: 'malformed-settings',
+        });
+
+        await UpdateApi.update({
+            clientId: 'legacy-client-id',
+            currentAppVersion: '5.4.3.1',
+            previousAppVersion: '5.4.2',
+            currentSchemaVersion: 15,
+            previousSchemaVersion: 13,
+        });
+
+        const failedUpgradeData = await storage.get(null);
+        expect.soft(privacyKeys.filter((key) => key in failedUpgradeData)).toStrictEqual([]);
+        expect.soft(failedUpgradeData[SCHEMA_VERSION_KEY]).toBe(13);
+
+        // A restart retries from the last committed schema. Privacy cleanup is
+        // intentionally exercised twice to lock its idempotency.
+        await UpdateApi.update({
+            clientId: null,
+            currentAppVersion: '5.4.3.1',
+            previousAppVersion: '5.4.3.1',
+            currentSchemaVersion: 15,
+            previousSchemaVersion: Number(failedUpgradeData[SCHEMA_VERSION_KEY]),
+        });
+
+        const restartedData = await storage.get(null);
+        expect(privacyKeys.filter((key) => key in restartedData)).toStrictEqual([]);
+        expect(restartedData[SCHEMA_VERSION_KEY]).toBe(15);
+        expectPrivacySettingsDisabled(restartedData[ADGUARD_SETTINGS_KEY] as Record<string, unknown>);
     });
 
     it('does not restore a malicious legacy opt-in after a service worker restart', async () => {

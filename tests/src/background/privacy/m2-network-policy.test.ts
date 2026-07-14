@@ -256,7 +256,11 @@ describe('M2 automatic filter network policy', () => {
             const patchRequests = fetchSpy.mock.calls
                 .map(([input, init]) => ({ url: new URL(String(input)), method: init?.method ?? 'GET' }))
                 .filter(({ url }) => url.pathname.includes('/patches/'));
+            const headRequests = fetchSpy.mock.calls
+                .map(([input, init]) => ({ url: new URL(String(input)), method: init?.method ?? 'GET' }))
+                .filter(({ method }) => method === 'HEAD');
             expect(patchRequests).toHaveLength(EDGE_PATCH_FIXTURES.length);
+            expect(headRequests).toStrictEqual([]);
             patchRequests.forEach(({ method }) => expect(method).toBe('GET'));
             EDGE_PATCH_FIXTURES.forEach((fixture, index) => {
                 expectExactPatchRequestPolicy(patchRequests[index]!.url, fixture);
@@ -296,6 +300,124 @@ describe('M2 automatic filter network policy', () => {
             expect(fetchSpy).not.toHaveBeenCalled();
         },
     );
+
+    it.skipIf(__IS_MV3__)(
+        'rejects a canonical malicious Diff-Path hidden behind a loose safe header',
+        async () => {
+            mockLocalStorage();
+            vi.spyOn(UserAgent, 'isEdge', 'get').mockReturnValue(true);
+            await network.init();
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => (
+                createResponse(String(input), '', 'text/plain')
+            ));
+            const rawFilter = [
+                `! diff-path: ${regularPatch!.diffPath}`,
+                `! Diff-Path: https://attacker.example${regularPatch!.patchUrl.pathname}`,
+                FILTER_BODY,
+            ].join('\n');
+
+            await expectRejected(network.downloadFilterRules({
+                filterUpdateOptions: { filterId: 1, ignorePatches: false },
+                forceRemote: true,
+                useOptimizedFilters: false,
+                rawFilter,
+            }));
+            expect(fetchSpy).not.toHaveBeenCalled();
+        },
+    );
+
+    it.skipIf(__IS_MV3__)('rejects duplicate canonical Diff-Path headers before network access', async () => {
+        mockLocalStorage();
+        vi.spyOn(UserAgent, 'isEdge', 'get').mockReturnValue(true);
+        await network.init();
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => (
+            createResponse(String(input), '', 'text/plain')
+        ));
+        const rawFilter = [
+            `! Diff-Path: ${regularPatch!.diffPath}`,
+            `! Diff-Path: https://attacker.example${regularPatch!.patchUrl.pathname}`,
+            FILTER_BODY,
+        ].join('\n');
+
+        await expectRejected(network.downloadFilterRules({
+            filterUpdateOptions: { filterId: 1, ignorePatches: false },
+            forceRemote: true,
+            useOptimizedFilters: false,
+            rawFilter,
+        }));
+        expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it.skipIf(__IS_MV3__).each([
+        `! diff-path: https://attacker.example${regularPatch!.patchUrl.pathname}`,
+        `! Diff-Path:https://attacker.example${regularPatch!.patchUrl.pathname}`,
+        `!  Diff-Path: https://attacker.example${regularPatch!.patchUrl.pathname}`,
+    ])('ignores a non-canonical Diff-Path header like the downloader: %s', async (header) => {
+        mockLocalStorage();
+        vi.spyOn(UserAgent, 'isEdge', 'get').mockReturnValue(true);
+        await network.init();
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => (
+            createResponse(String(input))
+        ));
+
+        await expect(network.downloadFilterRules({
+            filterUpdateOptions: { filterId: 1, ignorePatches: false },
+            forceRemote: true,
+            useOptimizedFilters: false,
+            rawFilter: `${header}\n${FILTER_BODY}`,
+        })).resolves.toBeDefined();
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        const [input, init] = fetchSpy.mock.calls[0]!;
+        expect(String(input)).toBe(`${EDGE_FILTER_ORIGIN}${EDGE_FILTER_BASE_PATH}/filters/1.txt`);
+        expect(init?.method ?? 'GET').toBe('GET');
+    });
+
+    it.skipIf(__IS_MV3__)('rejects a canonical Diff-Path on line 50 before network access', async () => {
+        mockLocalStorage();
+        vi.spyOn(UserAgent, 'isEdge', 'get').mockReturnValue(true);
+        await network.init();
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => (
+            createResponse(String(input))
+        ));
+        const rawFilter = [
+            ...Array.from({ length: 49 }, (_, index) => `! filler ${index + 1}`),
+            `! Diff-Path: https://attacker.example${regularPatch!.patchUrl.pathname}`,
+            FILTER_BODY,
+        ].join('\n');
+
+        await expectRejected(network.downloadFilterRules({
+            filterUpdateOptions: { filterId: 1, ignorePatches: false },
+            forceRemote: true,
+            useOptimizedFilters: false,
+            rawFilter,
+        }));
+        expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it.skipIf(__IS_MV3__)('ignores a canonical Diff-Path on line 51 like the downloader', async () => {
+        mockLocalStorage();
+        vi.spyOn(UserAgent, 'isEdge', 'get').mockReturnValue(true);
+        await network.init();
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => (
+            createResponse(String(input))
+        ));
+        const rawFilter = [
+            ...Array.from({ length: 50 }, (_, index) => `! filler ${index + 1}`),
+            `! Diff-Path: https://attacker.example${regularPatch!.patchUrl.pathname}`,
+            FILTER_BODY,
+        ].join('\n');
+
+        await expect(network.downloadFilterRules({
+            filterUpdateOptions: { filterId: 1, ignorePatches: false },
+            forceRemote: true,
+            useOptimizedFilters: false,
+            rawFilter,
+        })).resolves.toBeDefined();
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(String(fetchSpy.mock.calls[0]![0])).toBe(
+            `${EDGE_FILTER_ORIGIN}${EDGE_FILTER_BASE_PATH}/filters/1.txt`,
+        );
+    });
 
     it.skipIf(!__IS_MV3__)('loads a built-in MV3 list without any network download', async () => {
         vi.spyOn(FiltersStoragesAdapter, 'getFilterContent').mockResolvedValue(FILTER_BODY);
@@ -349,6 +471,29 @@ describe('M2 explicit custom subscription policy', () => {
         expect(fetchSpy).toHaveBeenCalledTimes(1);
     });
 
+    it('disables redirects at fetch and never reads a 3xx response body', async () => {
+        const url = 'https://filters.example/filter.txt';
+        const text = vi.fn(async () => FILTER_BODY);
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+            ok: false,
+            status: 302,
+            statusText: 'Found',
+            url,
+            headers: new Headers({
+                Location: 'https://other.example/filter.txt',
+                'Content-Type': 'text/plain',
+            }),
+            text,
+        } as unknown as Response);
+
+        await expectRejected(CustomFilterLoader.downloadRulesWithTimeout(url));
+        expect(fetchSpy).toHaveBeenCalledWith(url, expect.objectContaining({
+            method: 'GET',
+            redirect: 'error',
+        }));
+        expect(text).not.toHaveBeenCalled();
+    });
+
     it.each([
         'text/html',
         'application/octet-stream',
@@ -400,6 +545,53 @@ describe('M2 explicit custom subscription policy', () => {
         await expectRejected(CustomFilterLoader.downloadRulesWithTimeout(
             'https://filters.example/filter.txt',
         ));
+    });
+
+    it('cancels an oversized stream before reading it to the end', async () => {
+        const url = 'https://filters.example/filter.txt';
+        const chunk = new Uint8Array(1024 * 1024).fill('a'.charCodeAt(0));
+        const cancel = vi.fn();
+        let chunksRead = 0;
+        let reachedEnd = false;
+        const stream = new ReadableStream<Uint8Array>({
+            pull(controller) {
+                if (chunksRead <= 20) {
+                    controller.enqueue(chunk);
+                    chunksRead += 1;
+                    return;
+                }
+                reachedEnd = true;
+                controller.close();
+            },
+            cancel,
+        });
+        vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(stream, {
+            status: 200,
+            headers: { 'Content-Type': 'text/plain' },
+        }));
+
+        await expectRejected(CustomFilterLoader.downloadRulesWithTimeout(url));
+        expect(cancel).toHaveBeenCalledTimes(1);
+        expect(reachedEnd).toBe(false);
+    });
+
+    it('aborts the underlying fetch when the custom subscription timeout expires', async () => {
+        vi.useFakeTimers();
+        const url = 'https://timeout.filters.example/filter.txt';
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+
+        try {
+            const downloadPromise = CustomFilterLoader.downloadRulesWithTimeout(url);
+            const expectedRejection = expect(downloadPromise).rejects.toThrow('Fetch timeout is over');
+            await vi.advanceTimersByTimeAsync(3_000);
+            await expectedRejection;
+
+            const signal = fetchSpy.mock.calls[0]?.[1]?.signal;
+            expect(signal).toBeInstanceOf(AbortSignal);
+            expect(signal?.aborted).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('rejects active include directives', async () => {

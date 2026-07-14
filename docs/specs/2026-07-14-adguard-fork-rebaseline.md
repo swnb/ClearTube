@@ -1,6 +1,6 @@
 # 基于 AdGuard Browser Extension 重建 ClearTube Spec
 
-状态：M1 已验证；M2 红门禁待复核/修强中，生产实现未开始
+状态：M1 已验证；M2 reviewer 阻断项红测修订中，生产实现待修复/复验
 最后更新：2026-07-14
 工作目录：`/Users/asyncrustacean/projects/adblock`
 
@@ -140,7 +140,15 @@ rtk pnpm dev edge
 
 验收脚本必须基于审计生成的端点 allowlist，扫描源码与产物，并运行默认设置/升级状态测试；过滤列表数据更新与遥测、同步、上报分别判定，不得用字符串全禁代替语义审计。负向检查至少覆盖：关闭的能力在 service worker 重启后不能恢复启用，且诊断中不出现完整 URL 或页面正文。
 
-显式添加的自定义订阅只允许 HTTPS，并拒绝 userinfo、本地/私网/保留 IP literal、跨源或降级重定向、非过滤文本、超过 `20 * 1024 * 1024` 字节的响应和任何活动 `!#include`。20 MiB 上限高于仓库内已验证的最大内置列表（约 6.5 MiB），避免 5 MiB 门槛误伤合法列表；自定义订阅与允许同源 `Diff-Path` 的内置过滤更新必须分开处理。浏览器标准 `fetch` 不暴露请求前 DNS 解析结果，因此域名解析到私网和 DNS rebinding 不能用虚假的前置断言声称已解决，属于 M2 实现后的明确残余风险。
+显式添加的自定义订阅只允许 HTTPS，并拒绝 userinfo、本地/私网/保留 IP literal、任何 HTTP 重定向、非过滤文本、超过 `20 * 1024 * 1024` 字节的响应和任何活动 `!#include`。原计划允许同源重定向，但浏览器标准 `fetch` 在 `redirect: 'follow'` 下会先访问重定向目标，调用方只能在最终响应返回后检查 URL，无法在访问前可靠校验每一跳；因此 M2 改用 `redirect: 'error'` 拒绝全部重定向。该策略会拒绝合法的同源迁移，代价是用户必须填写最终订阅 URL，但能保证自定义订阅不会在校验前访问未批准目标。20 MiB 上限高于仓库内已验证的最大内置列表（约 6.5 MiB），避免 5 MiB 门槛误伤合法列表；无可信 `Content-Length` 时必须流式计数，超限立即取消读取，超时必须中止底层请求。自定义订阅与允许同源 `Diff-Path` 的内置过滤更新必须分开处理。浏览器标准 `fetch` 不暴露请求前 DNS 解析结果，因此域名解析到私网和 DNS rebinding 不能用虚假的前置断言声称已解决，属于 M2 实现后的明确残余风险。
+
+Reviewer 复核后的残余发现（2026-07-14，均未关闭）：
+
+- 自定义订阅必须以可观察测试锁定 `redirect: 'error'`，且 3xx 响应体不得被读取。
+- Edge MV2 的 `Diff-Path` 预检必须与 `@adguard/filters-downloader` 的前 50 行、大小写敏感、精确 `! Diff-Path: ` 语义一致，并拒绝重复 header，避免预检与实际请求选择不同目标。
+- schema 13 的 malformed settings 可在 v15 清理前失败；隐私标识符/缓存清理必须作为幂等前置步骤，schema 版本只能在迁移成功后提交，并覆盖失败后的重启重试。
+- 无可信 `Content-Length` 的自定义订阅必须在超过 20 MiB 时取消流，不得读到 EOF；3 秒下载超时必须 abort 底层 fetch。
+- Edge patch 业务路径当前可能为了 `Last-Modified` 对完整 rules URL 追加未登记 HEAD；实现阶段优先消除该请求，否则必须在端点清单中精确登记并重新审计。
 
 ### M3：产品壳
 
@@ -186,7 +194,7 @@ rtk pnpm test:integration dev
 | Plan Gate | 已批准 | 2026-07-14 | 用户明确回复“我批准”并要求继续 | Q1-Q5 均采用推荐 A |
 | M0 | 已验证（reviewer/verifier 修正） | 2026-07-14 | [`m0-green.txt`](evidence/m0-green.txt)、[`m0-negative.txt`](evidence/m0-negative.txt)、[`m1-red.txt`](evidence/m1-red.txt)、[`m1-gate-dry-run.txt`](evidence/m1-gate-dry-run.txt)、[`adguard-browser-extension.md`](../provenance/adguard-browser-extension.md) | 锁定 checkpoint 全树身份；修复错误分支诊断与 RTK 路径摘要污染；禁用 upstream push；补强 M1 差异、clean-worktree 与真实构建门禁 |
 | M1 | 已验证 | 2026-07-14 | [`m1-branch-red.txt`](evidence/m1-branch-red.txt)、[`m1-green.txt`](evidence/m1-green.txt) | `main` 从锁定 tag 派生；上游源码零差异；隔离 Node `22.14.0` / pnpm `10.7.1` 下 install/lint/test/Chrome MV3/Edge MV2 build 全部通过 |
-| M2 | 红门禁待复核/修强中（生产实现未开始） | - | [`m2-red.txt`](evidence/m2-red.txt) | Stage 1.3 已改为直接解析受版本控制的普通/optimized Edge filter headers，并精确约束 patch 目录与文件名前缀使用同一 ID/variant；锁定工具链仍为 11 个真实失败组，待 reviewer 复核，不标记已验证 |
+| M2 | reviewer 阻断项红测修订中（生产实现待修复/复验） | - | [`m2-red.txt`](evidence/m2-red.txt) | 既有实现通过过一次门禁，但 reviewer 发现 redirect、Diff-Path parser、schema 提交时序、流式上限/abort 与额外 HEAD 仍缺可信合同；本阶段只补红测，不标记已验证 |
 | M3 | 未开始 | - | - | - |
 | M4 | 未开始 | - | - | - |
 | M5 | 未开始 | - | - | - |
@@ -201,7 +209,7 @@ rtk pnpm test:integration dev
 4. 先做本地可追溯 fork，不创建远端仓库、不 push、不发布。
 5. 锁定 `v5.4.3.1` / `bc9eba3677777bb76c320633c131477ff53afeb1`。
 
-M0 完成后，用户已明确授权执行 M1 工作树替换；M1 已按锁定 tag 完成。M2 Stage 1.3 已完成 Edge Diff-Path 事实源修正与权威重跑，仍待 reviewer 复核；生产实现尚未开始。
+M0 完成后，用户已明确授权执行 M1 工作树替换；M1 已按锁定 tag 完成。M2 已有生产实现，但 reviewer 复核发现上述安全与迁移合同缺口；当前回到红测阶段，修复和权威复跑尚未完成。
 
 ## M0 验收报告
 
