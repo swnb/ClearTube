@@ -8,12 +8,13 @@ const CATEGORY_VALUES = new Set([
     'disabled-vendor-service',
     'user-navigation-or-documentation',
 ]);
-const METHOD_VALUES = new Set(['GET', 'POST', 'NAVIGATION', 'NONE']);
+const METHOD_VALUES = new Set(['GET', 'HEAD', 'POST', 'NAVIGATION', 'NONE']);
 const TRIGGER_VALUES = new Set(['automatic', 'explicit-subscription', 'user-action', 'never']);
 const MANIFEST_VALUES = new Set(['mv2', 'mv3']);
 const EDGE_PATCH_PATH_TEMPLATE = '/extension/edge/patches/'
     + '{filter_id_or_filter_id_optimized}/'
     + '{same_variant_prefix}-s-{timestamp}-{period}.patch';
+const EDGE_RULES_LAST_MODIFIED_PATH_TEMPLATE = '/extension/edge/filters/{filter_id_or_filter_id_optimized}.txt';
 const REQUIRED_AUTOMATIC_ENDPOINTS = new Map([
     ['builtin-metadata', '/extension/edge/filters.js'],
     ['builtin-i18n', '/extension/edge/filters_i18n.js'],
@@ -23,6 +24,7 @@ const REQUIRED_AUTOMATIC_ENDPOINTS = new Map([
         'builtin-same-origin-patch',
         EDGE_PATCH_PATH_TEMPLATE,
     ],
+    ['builtin-rules-last-modified', EDGE_RULES_LAST_MODIFIED_PATH_TEMPLATE],
 ]);
 const REQUIRED_DISABLED_ENDPOINTS = new Map([
     ['telemetry-event-release', ['https://api.agrd-tm.com', '/api/v1/event']],
@@ -144,8 +146,9 @@ const validateAutomaticPolicy = (endpointsById) => {
             errors.push(`missing required automatic endpoint: ${id}`);
             continue;
         }
+        const expectedMethod = id === 'builtin-rules-last-modified' ? 'HEAD' : 'GET';
         if (endpoint.category !== 'automatic-filter-data'
-            || endpoint.method !== 'GET'
+            || endpoint.method !== expectedMethod
             || endpoint.origin !== 'https://filters.adtidy.org'
             || endpoint.path !== path
             || endpoint.trigger !== 'automatic'

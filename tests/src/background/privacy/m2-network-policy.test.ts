@@ -253,17 +253,26 @@ describe('M2 automatic filter network policy', () => {
                 });
             }
 
-            const patchRequests = fetchSpy.mock.calls
-                .map(([input, init]) => ({ url: new URL(String(input)), method: init?.method ?? 'GET' }))
+            const requests = fetchSpy.mock.calls
+                .map(([input, init]) => ({
+                    url: new URL(String(input)),
+                    method: init?.method ?? 'GET',
+                    body: init?.body,
+                }));
+            const patchRequests = requests
                 .filter(({ url }) => url.pathname.includes('/patches/'));
-            const headRequests = fetchSpy.mock.calls
-                .map(([input, init]) => ({ url: new URL(String(input)), method: init?.method ?? 'GET' }))
+            const headRequests = requests
                 .filter(({ method }) => method === 'HEAD');
             expect(patchRequests).toHaveLength(EDGE_PATCH_FIXTURES.length);
-            expect(headRequests).toStrictEqual([]);
+            expect(headRequests).toHaveLength(EDGE_PATCH_FIXTURES.length);
             patchRequests.forEach(({ method }) => expect(method).toBe('GET'));
             EDGE_PATCH_FIXTURES.forEach((fixture, index) => {
                 expectExactPatchRequestPolicy(patchRequests[index]!.url, fixture);
+                expectExactRequestPolicy(
+                    headRequests[index]!.url,
+                    `${EDGE_FILTER_BASE_PATH}/filters/${fixture.filterVariant}.txt`,
+                );
+                expect(headRequests[index]!.body).toBeUndefined();
             });
         },
     );

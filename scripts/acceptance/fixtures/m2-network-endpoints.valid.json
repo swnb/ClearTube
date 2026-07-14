@@ -77,6 +77,21 @@
       "description": "Same-origin Edge Diff-Path patch whose directory and filename prefix use the same approved filter ID and _optimized variant."
     },
     {
+      "id": "builtin-rules-last-modified",
+      "category": "automatic-filter-data",
+      "method": "HEAD",
+      "origin": "https://filters.adtidy.org",
+      "path": "/extension/edge/filters/{filter_id_or_filter_id_optimized}.txt",
+      "query": {
+        "allowedKeys": [],
+        "forbiddenKeys": ["cid"],
+        "allowUnknown": false
+      },
+      "trigger": "automatic",
+      "manifestScope": ["mv2"],
+      "description": "Best-effort Last-Modified lookup for the exact regular or optimized full rules URL after an Edge patch update."
+    },
+    {
       "id": "custom-subscription",
       "category": "explicit-custom-subscription",
       "method": "GET",
