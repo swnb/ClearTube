@@ -148,6 +148,10 @@ Reviewer 复核后的残余发现（2026-07-14，均未关闭）：
 - Edge MV2 的 `Diff-Path` 预检必须与 `@adguard/filters-downloader` 的前 50 行、大小写敏感、精确 `! Diff-Path: ` 语义一致，并拒绝重复 header，避免预检与实际请求选择不同目标。
 - schema 13 的 malformed settings 可在 v15 清理前失败；隐私标识符/缓存清理必须作为幂等前置步骤，schema 版本只能在迁移成功后提交，并覆盖失败后的重启重试。
 - 无可信 `Content-Length` 的自定义订阅必须在超过 20 MiB 时取消流，不得读到 EOF；3 秒下载超时必须 abort 底层 fetch。
+- 被 downloader 忽略的 noncanonical `Diff-Path` 和第 51 行 canonical `Diff-Path` 都必须回退到完整 rules
+  `GET`，且继续执行 strict checksum 校验；显式添加的 custom subscription 允许缺省 checksum，属于独立合同。
+- 3 秒下载超时必须覆盖响应头已经返回、但 response body 持续 stall 的场景；底层请求必须 abort，且对调用方统一报告
+  `Fetch timeout is over`，不得泄漏底层 `AbortError`。
 - Edge MV2 patch 成功后保留 `@adguard/filters-downloader` 对对应完整 rules URL 的一次 best-effort
   `HEAD`，用于读取 `Last-Modified`。该请求属于 `automatic-filter-data`，目标只能是
   `https://filters.adtidy.org/extension/edge/filters/{filter_id}.txt` 或同 ID 的

@@ -36,7 +36,7 @@ import { network } from '../../../../Extension/src/background/api/network';
 import { appContext, AppContextKey } from '../../../../Extension/src/background/storages';
 import { FiltersStoragesAdapter } from '../../../../Extension/src/background/storages/filters-adapter';
 import { UserAgent } from '../../../../Extension/src/common/user-agent';
-import { mockLocalStorage } from '../../../helpers';
+import { filterTextWithMetadataFixture, mockLocalStorage } from '../../../helpers';
 
 const mockSyncRuleSetWithIdbByFilterId = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 
@@ -365,9 +365,10 @@ describe('M2 automatic filter network policy', () => {
         mockLocalStorage();
         vi.spyOn(UserAgent, 'isEdge', 'get').mockReturnValue(true);
         await network.init();
-        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => (
-            createResponse(String(input))
-        ));
+        const downloadSpy = vi.spyOn(FiltersDownloader, 'downloadWithRaw').mockResolvedValue({
+            filter: filterTextWithMetadataFixture.split('\n'),
+            rawFilter: filterTextWithMetadataFixture,
+        });
 
         await expect(network.downloadFilterRules({
             filterUpdateOptions: { filterId: 1, ignorePatches: false },
@@ -375,10 +376,49 @@ describe('M2 automatic filter network policy', () => {
             useOptimizedFilters: false,
             rawFilter: `${header}\n${FILTER_BODY}`,
         })).resolves.toBeDefined();
-        expect(fetchSpy).toHaveBeenCalledTimes(1);
-        const [input, init] = fetchSpy.mock.calls[0]!;
-        expect(String(input)).toBe(`${EDGE_FILTER_ORIGIN}${EDGE_FILTER_BASE_PATH}/filters/1.txt`);
-        expect(init?.method ?? 'GET').toBe('GET');
+        expect(downloadSpy).toHaveBeenCalledTimes(1);
+        const [url, options] = downloadSpy.mock.calls[0]!;
+        expect(url).toBe(`${EDGE_FILTER_ORIGIN}${EDGE_FILTER_BASE_PATH}/filters/1.txt`);
+        expect(options).toEqual(expect.objectContaining({
+            force: true,
+            validateChecksum: true,
+            validateChecksumStrict: true,
+        }));
+        expect(options).not.toHaveProperty('rawFilter');
+    });
+
+    it.skipIf(__IS_MV3__)('rejects a checksumless response on an ignored Diff-Path full-list fallback', async () => {
+        mockLocalStorage();
+        vi.spyOn(UserAgent, 'isEdge', 'get').mockReturnValue(true);
+        await network.init();
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => (
+            createResponse(String(input), FILTER_BODY)
+        ));
+
+        await expect(network.downloadFilterRules({
+            filterUpdateOptions: { filterId: 1, ignorePatches: false },
+            forceRemote: true,
+            useOptimizedFilters: false,
+            rawFilter: `! diff-path: ${regularPatch!.diffPath}\n${FILTER_BODY}`,
+        })).rejects.toThrow();
+    });
+
+    it.skipIf(__IS_MV3__)('accepts a valid checksum on an ignored Diff-Path full-list fallback', async () => {
+        mockLocalStorage();
+        vi.spyOn(UserAgent, 'isEdge', 'get').mockReturnValue(true);
+        await network.init();
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => (
+            createResponse(String(input), filterTextWithMetadataFixture)
+        ));
+
+        await expect(network.downloadFilterRules({
+            filterUpdateOptions: { filterId: 1, ignorePatches: false },
+            forceRemote: true,
+            useOptimizedFilters: false,
+            rawFilter: `! diff-path: ${regularPatch!.diffPath}\n${FILTER_BODY}`,
+        })).resolves.toMatchObject({
+            rawFilter: filterTextWithMetadataFixture,
+        });
     });
 
     it.skipIf(__IS_MV3__)('rejects a canonical Diff-Path on line 50 before network access', async () => {
@@ -407,9 +447,10 @@ describe('M2 automatic filter network policy', () => {
         mockLocalStorage();
         vi.spyOn(UserAgent, 'isEdge', 'get').mockReturnValue(true);
         await network.init();
-        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => (
-            createResponse(String(input))
-        ));
+        const downloadSpy = vi.spyOn(FiltersDownloader, 'downloadWithRaw').mockResolvedValue({
+            filter: filterTextWithMetadataFixture.split('\n'),
+            rawFilter: filterTextWithMetadataFixture,
+        });
         const rawFilter = [
             ...Array.from({ length: 50 }, (_, index) => `! filler ${index + 1}`),
             `! Diff-Path: https://attacker.example${regularPatch!.patchUrl.pathname}`,
@@ -422,10 +463,15 @@ describe('M2 automatic filter network policy', () => {
             useOptimizedFilters: false,
             rawFilter,
         })).resolves.toBeDefined();
-        expect(fetchSpy).toHaveBeenCalledTimes(1);
-        expect(String(fetchSpy.mock.calls[0]![0])).toBe(
-            `${EDGE_FILTER_ORIGIN}${EDGE_FILTER_BASE_PATH}/filters/1.txt`,
-        );
+        expect(downloadSpy).toHaveBeenCalledTimes(1);
+        const [url, options] = downloadSpy.mock.calls[0]!;
+        expect(url).toBe(`${EDGE_FILTER_ORIGIN}${EDGE_FILTER_BASE_PATH}/filters/1.txt`);
+        expect(options).toEqual(expect.objectContaining({
+            force: true,
+            validateChecksum: true,
+            validateChecksumStrict: true,
+        }));
+        expect(options).not.toHaveProperty('rawFilter');
     });
 
     it.skipIf(!__IS_MV3__)('loads a built-in MV3 list without any network download', async () => {
@@ -603,6 +649,50 @@ describe('M2 explicit custom subscription policy', () => {
         }
     });
 
+    it('aborts a stalled response body and reports the unified timeout error', async () => {
+        vi.useFakeTimers();
+        const url = 'https://timeout.filters.example/stalled-body.txt';
+        let requestSignal: AbortSignal | undefined;
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+            requestSignal = init?.signal ?? undefined;
+            if (!requestSignal) {
+                throw new Error('Expected the custom subscription request to carry an AbortSignal');
+            }
+
+            const stream = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    requestSignal!.addEventListener('abort', () => {
+                        // jsdom's DOMException is not an Error instance, so use
+                        // the same fetch-abort name on Error to preserve its message.
+                        const abortError = new Error('Body stream aborted');
+                        abortError.name = 'AbortError';
+                        controller.error(abortError);
+                    }, { once: true });
+                },
+            });
+
+            return new Response(stream, {
+                status: 200,
+                headers: { 'Content-Type': 'text/plain' },
+            });
+        });
+
+        try {
+            const downloadPromise = CustomFilterLoader.downloadRulesWithTimeout(url);
+            const rejection = downloadPromise.catch((error: unknown) => error);
+            await vi.advanceTimersByTimeAsync(3_000);
+            const error = await rejection;
+
+            expect(fetchSpy).toHaveBeenCalledTimes(1);
+            expect(requestSignal).toBeInstanceOf(AbortSignal);
+            expect(requestSignal?.aborted).toBe(true);
+            expect(error).toBeInstanceOf(Error);
+            expect((error as Error).message).toBe('Fetch timeout is over');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('rejects active include directives', async () => {
         const rawFilter = '!#include child.txt\n||example.com^';
         vi.spyOn(FiltersDownloader, 'downloadWithRaw').mockResolvedValue({
@@ -615,7 +705,7 @@ describe('M2 explicit custom subscription policy', () => {
         ));
     });
 
-    it('accepts an explicit HTTPS text/plain filter', async () => {
+    it('keeps checksums optional for an explicit HTTPS text/plain custom subscription', async () => {
         const url = 'https://filters.example/filter.txt';
         const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(createResponse(url));
 
