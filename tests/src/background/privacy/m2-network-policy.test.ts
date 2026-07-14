@@ -18,6 +18,8 @@
  * along with AdGuard Browser Extension. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { readFileSync } from 'node:fs';
+
 import {
     afterEach,
     describe,
@@ -52,7 +54,45 @@ const MAX_CUSTOM_SUBSCRIPTION_BYTES = 20 * 1024 * 1024;
 const FILTER_BODY = '! Title: Test filter\n||example.com^';
 const EDGE_FILTER_ORIGIN = 'https://filters.adtidy.org';
 const EDGE_FILTER_BASE_PATH = '/extension/edge';
-const EDGE_PATCH_NAME = 'patch-s-1-1.patch';
+
+type EdgePatchFixture = {
+    diffPath: string;
+    filterId: number;
+    filterVariant: string;
+    patchUrl: URL;
+    useOptimizedFilters: boolean;
+};
+
+const readEdgePatchFixture = (
+    filterPath: string,
+    filterId: number,
+    useOptimizedFilters: boolean,
+): EdgePatchFixture => {
+    const rawFilter = readFileSync(filterPath, 'utf8');
+    const diffPathMatch = rawFilter.match(/^! Diff-Path:\s*([^\r\n]+)$/m);
+    if (!diffPathMatch) {
+        throw new Error(`${filterPath} must contain a Diff-Path header`);
+    }
+
+    const filterVariant = `${filterId}${useOptimizedFilters ? '_optimized' : ''}`;
+    const filterUrl = `${EDGE_FILTER_ORIGIN}${EDGE_FILTER_BASE_PATH}/filters/${filterVariant}.txt`;
+    const diffPath = diffPathMatch[1]!.trim();
+
+    return {
+        diffPath,
+        filterId,
+        filterVariant,
+        patchUrl: new URL(diffPath, filterUrl),
+        useOptimizedFilters,
+    };
+};
+
+const EDGE_PATCH_FIXTURES = [
+    // Edge publishes the optimized filter 1 payload as filter_mobile_1.txt;
+    // these checked-in headers are the source of truth for patch naming.
+    readEdgePatchFixture('Extension/filters/edge/filter_1.txt', 1, false),
+    readEdgePatchFixture('Extension/filters/edge/filter_mobile_1.txt', 1, true),
+];
 
 const createResponse = (url: string, body = FILTER_BODY, contentType = 'text/plain'): Response => ({
     ok: true,
@@ -87,14 +127,12 @@ const expectExactRequestPolicy = (
 
 const expectExactPatchRequestPolicy = (
     url: URL,
-    filterId: number,
-    useOptimizedFilters: boolean,
+    fixture: EdgePatchFixture,
 ): void => {
-    const filterVariant = `${filterId}${useOptimizedFilters ? '_optimized' : ''}`;
-    expectExactRequestPolicy(
-        url,
-        `${EDGE_FILTER_BASE_PATH}/patches/${filterVariant}/${EDGE_PATCH_NAME}`,
-    );
+    expectExactRequestPolicy(url, fixture.patchUrl.pathname);
+    expect(url.pathname).toMatch(new RegExp(
+        `^${EDGE_FILTER_BASE_PATH}/patches/${fixture.filterVariant}/${fixture.filterVariant}-s-\\d+-\\d+\\.patch$`,
+    ));
     expect(url.search).toBe('');
     expect(url.hash).toBe('');
 };
@@ -195,7 +233,7 @@ describe('M2 automatic filter network policy', () => {
     });
 
     it.skipIf(__IS_MV3__)(
-        'resolves every approved Edge Diff-Path into its filter-variant patch directory',
+        'resolves checked-in regular and optimized Edge Diff-Path headers to same-variant patches',
         async () => {
             mockLocalStorage();
             vi.spyOn(UserAgent, 'isEdge', 'get').mockReturnValue(true);
@@ -204,44 +242,40 @@ describe('M2 automatic filter network policy', () => {
                 createResponse(String(input), '', 'text/plain')
             ));
 
-            for (const filterId of PUBLIC_FILTER_IDS) {
-                for (const useOptimizedFilters of [false, true]) {
-                    const filterVariant = `${filterId}${useOptimizedFilters ? '_optimized' : ''}`;
-                    const rawFilter = `! Diff-Path: ../patches/${filterVariant}/${EDGE_PATCH_NAME}\n${FILTER_BODY}`;
+            for (const fixture of EDGE_PATCH_FIXTURES) {
+                const rawFilter = `! Diff-Path: ${fixture.diffPath}\n${FILTER_BODY}`;
 
-                    await network.downloadFilterRules({
-                        filterUpdateOptions: { filterId, ignorePatches: false },
-                        forceRemote: true,
-                        useOptimizedFilters,
-                        rawFilter,
-                    });
-                }
+                await network.downloadFilterRules({
+                    filterUpdateOptions: { filterId: fixture.filterId, ignorePatches: false },
+                    forceRemote: true,
+                    useOptimizedFilters: fixture.useOptimizedFilters,
+                    rawFilter,
+                });
             }
 
             const patchRequests = fetchSpy.mock.calls
                 .map(([input, init]) => ({ url: new URL(String(input)), method: init?.method ?? 'GET' }))
                 .filter(({ url }) => url.pathname.includes('/patches/'));
-            expect(patchRequests).toHaveLength(PUBLIC_FILTER_IDS.length * 2);
+            expect(patchRequests).toHaveLength(EDGE_PATCH_FIXTURES.length);
             patchRequests.forEach(({ method }) => expect(method).toBe('GET'));
-            let requestIndex = 0;
-            for (const filterId of PUBLIC_FILTER_IDS) {
-                for (const useOptimizedFilters of [false, true]) {
-                    expectExactPatchRequestPolicy(patchRequests[requestIndex]!.url, filterId, useOptimizedFilters);
-                    requestIndex += 1;
-                }
-            }
+            EDGE_PATCH_FIXTURES.forEach((fixture, index) => {
+                expectExactPatchRequestPolicy(patchRequests[index]!.url, fixture);
+            });
         },
     );
 
+    const [regularPatch, optimizedPatch] = EDGE_PATCH_FIXTURES;
+    const regularPatchName = regularPatch!.patchUrl.pathname.split('/').at(-1)!;
+    const optimizedPatchName = optimizedPatch!.patchUrl.pathname.split('/').at(-1)!;
     it.skipIf(__IS_MV3__).each([
-        ['https://attacker.example/patch-s-1-1.patch', false],
-        ['http://filters.adtidy.org/extension/edge/patches/1/patch-s-1-1.patch', false],
-        ['../patches/999/patch-s-1-1.patch', false],
-        ['../patches/1_optimized/patch-s-1-1.patch', false],
-        ['../patches/1/../../escape/patch-s-1-1.patch', false],
-        ['../patches/1/evil-s-1-1.patch', false],
-        ['../patches/1/patch-s-1-1.patch?cache=unknown', false],
-        ['../patches/1/patch-s-1-1.patch', true],
+        [`https://attacker.example${regularPatch!.patchUrl.pathname}`, false],
+        [`http://filters.adtidy.org${regularPatch!.patchUrl.pathname}`, false],
+        [`../patches/2/${regularPatchName}`, false],
+        [`../patches/1/${regularPatchName.replace(/^1-/, '2-')}`, false],
+        [`../patches/1_optimized/${regularPatchName}`, true],
+        [`../patches/1/${optimizedPatchName}`, false],
+        [`../patches/1/../../escape/${regularPatchName}`, false],
+        [`${regularPatch!.diffPath}?cache=unknown`, false],
     ] as const)(
         'rejects an unapproved built-in Diff-Path before the patch request: %s',
         async (diffPath, useOptimizedFilters) => {

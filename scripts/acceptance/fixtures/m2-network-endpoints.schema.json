@@ -49,7 +49,7 @@
           "path": {
             "type": "string",
             "minLength": 1,
-            "description": "Endpoint path. Edge Diff-Path patches use /extension/edge/patches/{filter_id_or_filter_id_optimized}/{patch_name}.patch."
+            "description": "Endpoint path. Edge Diff-Path patches use /extension/edge/patches/{filter_id_or_filter_id_optimized}/{same_variant_prefix}-s-{timestamp}-{period}.patch; the directory and filename prefix must carry the same filter ID and both include or both omit _optimized."
           },
           "query": {
             "type": "object",

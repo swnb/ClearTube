@@ -143,7 +143,7 @@ check_privacy_doc() {
         "!#include" \
         "DNS rebinding" \
         "filters.adtidy.org" \
-        "/extension/edge/patches/{filter_id_or_filter_id_optimized}/{patch_name}.patch"
+        "/extension/edge/patches/{filter_id_or_filter_id_optimized}/{same_variant_prefix}-s-{timestamp}-{period}.patch"
 }
 
 check_endpoint_policy_doc() {

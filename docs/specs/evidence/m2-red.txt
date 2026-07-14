@@ -1,4 +1,4 @@
-M2 Stage 1.2 red-gate evidence
+M2 Stage 1.3 red-gate evidence
 Date: 2026-07-14
 Baseline: bc9eba3677777bb76c320633c131477ff53afeb1 (AdGuard Browser Extension v5.4.3.1)
 
@@ -36,11 +36,19 @@ Privacy-suite result:
   Test Files: 8 failed
   Tests: 66 failed, 13 passed, 13 skipped (92 total)
 
-Representative real red failures after Stage 1.2 contract corrections:
+Targeted network-policy result:
+  Command:
+    rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=/tmp/cleartube-m1-toolchain.G7Peji/bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk pnpm exec vitest run tests/src/background/privacy/m2-network-policy.test.ts
+  Result:
+    Test Files: 2 failed
+    Tests: 44 failed, 13 passed, 13 skipped (70 total)
+    The MV2 positive test directly parsed the Diff-Path headers in Extension/filters/edge/filter_1.txt and filter_mobile_1.txt, resolved them against the regular and optimized filter URLs, and passed both exact same-origin HTTPS GET assertions.
+
+Representative real red failures after Stage 1.3 contract corrections:
   - App.init still calls setUninstallURL once with a non-empty link.adtidy.org vendor URL instead of clearing it with ''.
   - Source scanning still finds BackendUpdateChecker.checkUpdate in both MV3 update handlers, while the allowed native onUpdateAvailable listener and local ExtensionUpdateService state remain covered by positive fixtures.
   - Source scanning still finds network.sendHitStats, while local HitStatsApi initialization remains an allowed capability.
-  - The real Edge ../patches/<filter variant>/patch-s-1-1.patch paths pass for every approved regular/optimized filter ID, but cross-origin, HTTP, unknown-ID, variant-mismatch, traversal, invalid-name, and unknown-query paths are not rejected.
+  - After deriving the checked-in regular and optimized Edge patch paths from their real filter headers, cross-origin, HTTP, cross-ID directory, cross-ID filename prefix, regular/optimized mismatch, traversal, and unknown-query paths are still not rejected before request.
   - openSiteReportPage still creates an external link.adtidy.org site-report tab; the gate now requires reporting to remain disabled until a local replacement is approved.
   - text/plain ordinary prose and JSON-like content without a filter header or valid rule are still accepted as custom subscriptions; a valid HTTPS text/plain filter remains accepted.
 
@@ -53,6 +61,7 @@ Additional real red failures:
 
 Red-gate integrity notes:
   - Both target builds completed successfully and their manifests were verified as Chrome MV3 and Edge MV2.
+  - Edge patch filenames are not invented or timestamp-pinned: the test reads the checked-in filter headers and requires directory and filename prefixes to carry the same filter ID and _optimized variant.
   - The corrected lifecycle contract preserves local update state, requires the MV3 native update listener, allows local hit-count initialization, and separately forbids vendor update checks and hit uploads.
   - The test failures are behavioral assertions against the current production implementation; there were no missing-import, mock-bootstrap, or test-framework failures.
   - Scanner positive fixtures pass, declarative filter data and inert source URL references are excluded, and the negative remote-Worker fixture is rejected.

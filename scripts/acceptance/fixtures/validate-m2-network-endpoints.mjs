@@ -11,6 +11,9 @@ const CATEGORY_VALUES = new Set([
 const METHOD_VALUES = new Set(['GET', 'POST', 'NAVIGATION', 'NONE']);
 const TRIGGER_VALUES = new Set(['automatic', 'explicit-subscription', 'user-action', 'never']);
 const MANIFEST_VALUES = new Set(['mv2', 'mv3']);
+const EDGE_PATCH_PATH_TEMPLATE = '/extension/edge/patches/'
+    + '{filter_id_or_filter_id_optimized}/'
+    + '{same_variant_prefix}-s-{timestamp}-{period}.patch';
 const REQUIRED_AUTOMATIC_ENDPOINTS = new Map([
     ['builtin-metadata', '/extension/edge/filters.js'],
     ['builtin-i18n', '/extension/edge/filters_i18n.js'],
@@ -18,7 +21,7 @@ const REQUIRED_AUTOMATIC_ENDPOINTS = new Map([
     ['builtin-optimized-rules', '/extension/edge/filters/{filter_id}_optimized.txt'],
     [
         'builtin-same-origin-patch',
-        '/extension/edge/patches/{filter_id_or_filter_id_optimized}/{patch_name}.patch',
+        EDGE_PATCH_PATH_TEMPLATE,
     ],
 ]);
 const REQUIRED_DISABLED_ENDPOINTS = new Map([
@@ -158,6 +161,11 @@ const validateAutomaticPolicy = (endpointsById) => {
             || !endpoint.query?.forbiddenKeys?.includes('cid')) {
             errors.push(`${id} query policy must forbid cid and unknown keys`);
         }
+    }
+
+    const patch = endpointsById.get('builtin-same-origin-patch');
+    if (patch && patch.path !== EDGE_PATCH_PATH_TEMPLATE) {
+        errors.push('builtin-same-origin-patch directory and filename prefix must use the same ID/variant tokens');
     }
 };
 
