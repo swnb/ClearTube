@@ -29,7 +29,7 @@ import {
     vi,
 } from 'vitest';
 
-import { HitStatsApi } from '../../../../Extension/src/background/api';
+import { HitStatsApi, network } from '../../../../Extension/src/background/api';
 import { App } from '../../../../Extension/src/background/app';
 import { SettingOption } from '../../../../Extension/src/background/schema';
 import { SafebrowsingService } from '../../../../Extension/src/background/services/safebrowsing';
@@ -51,6 +51,9 @@ vi.mock('../../../../Extension/src/background/storages/notification');
 const { ExtensionUpdateService } = await import(
     '../../../../Extension/src/background/services/extension-update/extension-update-service-mv3'
 );
+const { BackendUpdateChecker } = await import(
+    '../../../../Extension/src/background/services/extension-update/backend-update-checker-mv3'
+);
 
 declare global {
     let sinonFakeServer: sinon.SinonFakeServer;
@@ -70,9 +73,6 @@ const PRIVACY_STORAGE_KEYS = [
     'safebrowsing-suspended-from',
     'viewed-notifications',
     'viewed-notification-time',
-    'manual-extension-update',
-    'auto-update-state-mv3',
-    'auto-update-config-mv3',
 ];
 
 const getHistoryStub = (value: unknown): HistoryStub => value as HistoryStub;
@@ -81,6 +81,7 @@ const resetBrowserEffects = (): void => {
     getHistoryStub(browser.runtime.setUninstallURL).resetHistory();
     getHistoryStub(browser.tabs.create).resetHistory();
     getHistoryStub(browser.tabs.update).resetHistory();
+    getHistoryStub(chrome.runtime.onUpdateAvailable.addListener).resetHistory();
 };
 
 const getNavigationUrls = (): string[] => [
@@ -127,11 +128,13 @@ const expectLifecyclePrivacyContract = async (
     fetchSpy: ReturnType<typeof vi.spyOn>,
     serviceSpies: {
         telemetry: ReturnType<typeof vi.spyOn>;
-        hits: ReturnType<typeof vi.spyOn>;
+        hitStatsInit: ReturnType<typeof vi.spyOn>;
+        hitStatsUpload: ReturnType<typeof vi.spyOn>;
         promo: ReturnType<typeof vi.spyOn>;
         safebrowsing: ReturnType<typeof vi.spyOn>;
         extensionUpdate: ReturnType<typeof vi.spyOn>;
         extensionReloadUpdate: ReturnType<typeof vi.spyOn>;
+        backendUpdate: ReturnType<typeof vi.spyOn>;
     },
 ): Promise<void> => {
     const data = await storage.get(null);
@@ -139,23 +142,41 @@ const expectLifecyclePrivacyContract = async (
     expectPrivacySettingsDisabled(data[ADGUARD_SETTINGS_KEY] as Record<string, unknown>);
 
     expect.soft(serviceSpies.telemetry).not.toHaveBeenCalled();
-    expect.soft(serviceSpies.hits).not.toHaveBeenCalled();
+    expect.soft(serviceSpies.hitStatsInit).toHaveBeenCalledTimes(1);
+    expect.soft(serviceSpies.hitStatsUpload).not.toHaveBeenCalled();
     expect.soft(serviceSpies.promo).not.toHaveBeenCalled();
+    expect.soft(serviceSpies.backendUpdate).not.toHaveBeenCalled();
+    const updateListenerCalls = getHistoryStub(chrome.runtime.onUpdateAvailable.addListener).getCalls();
     if (__IS_MV3__) {
+        expect.soft(serviceSpies.extensionUpdate).toHaveBeenCalledTimes(1);
+        expect.soft(serviceSpies.extensionReloadUpdate).toHaveBeenCalledTimes(1);
+        expect.soft(updateListenerCalls).toHaveLength(1);
+        expect.soft(typeof updateListenerCalls[0]?.args[0]).toBe('function');
+    } else {
         expect.soft(serviceSpies.extensionUpdate).not.toHaveBeenCalled();
         expect.soft(serviceSpies.extensionReloadUpdate).not.toHaveBeenCalled();
-    } else {
+        expect.soft(updateListenerCalls).toHaveLength(0);
         expect.soft(serviceSpies.safebrowsing).not.toHaveBeenCalled();
     }
 
-    expect.soft(getHistoryStub(browser.runtime.setUninstallURL).getCalls()).toStrictEqual([]);
+    const uninstallCalls = getHistoryStub(browser.runtime.setUninstallURL).getCalls();
+    expect.soft(uninstallCalls).toHaveLength(1);
+    expect.soft(uninstallCalls.map(({ args }) => args)).toStrictEqual([['']]);
     getNavigationUrls().forEach(expectLocalOrApprovedFilterUrl);
 
     const fetchUrls = fetchSpy.mock.calls.map(([input]) => String(input));
     const xhrUrls = globalThis.sinonFakeServer.requests
         .slice(requestStartIndex)
         .map((request) => request.url);
-    [...fetchUrls, ...xhrUrls].forEach(expectLocalOrApprovedFilterUrl);
+    const requestUrls = [...fetchUrls, ...xhrUrls];
+    expect.soft(requestUrls.filter((rawUrl) => {
+        try {
+            return new URL(rawUrl).hostname === 'chrome.adtidy.org';
+        } catch {
+            return false;
+        }
+    })).toStrictEqual([]);
+    requestUrls.forEach(expectLocalOrApprovedFilterUrl);
 };
 
 const runAppInit = async (storage: Storage.StorageArea) => {
@@ -164,11 +185,13 @@ const runAppInit = async (storage: Storage.StorageArea) => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const serviceSpies = {
         telemetry: vi.spyOn(Telemetry, 'init'),
-        hits: vi.spyOn(HitStatsApi, 'init'),
+        hitStatsInit: vi.spyOn(HitStatsApi, 'init'),
+        hitStatsUpload: vi.spyOn(network, 'sendHitStats'),
         promo: vi.spyOn(PromoNotificationService, 'init'),
         safebrowsing: vi.spyOn(SafebrowsingService, 'init'),
         extensionUpdate: vi.spyOn(ExtensionUpdateService, 'init'),
         extensionReloadUpdate: vi.spyOn(ExtensionUpdateService, 'handleExtensionReloadOnUpdate'),
+        backendUpdate: vi.spyOn(BackendUpdateChecker, 'checkUpdate'),
     };
 
     await App.init();

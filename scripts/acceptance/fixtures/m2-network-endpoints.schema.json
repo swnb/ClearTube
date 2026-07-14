@@ -48,7 +48,8 @@
           },
           "path": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Endpoint path. Edge Diff-Path patches use /extension/edge/patches/{filter_id_or_filter_id_optimized}/{patch_name}.patch."
           },
           "query": {
             "type": "object",

@@ -1,11 +1,12 @@
-M2 Stage 1.1 red-gate evidence
+M2 Stage 1.2 red-gate evidence
 Date: 2026-07-14
 Baseline: bc9eba3677777bb76c320633c131477ff53afeb1 (AdGuard Browser Extension v5.4.3.1)
 
-Command:
-  rtk bash scripts/acceptance/m2-privacy-and-license.sh
+Authoritative command (isolated locked toolchain):
+  rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=/tmp/cleartube-m1-toolchain.G7Peji/bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk bash scripts/acceptance/m2-privacy-and-license.sh
 
 Observed result:
+  Toolchain: Node.js v22.14.0, pnpm 10.7.1
   Outer execution session exit: 126
   Gate summary: M2 FAIL: 11 个检查组失败
 
@@ -33,19 +34,26 @@ Failing check groups:
 
 Privacy-suite result:
   Test Files: 8 failed
-  Tests: 54 failed, 15 passed, 7 skipped (76 total)
+  Tests: 66 failed, 13 passed, 13 skipped (92 total)
 
-Representative real red failures:
-  - APP_SCHEMA_VERSION is 14, while the privacy cleanup migration requires 15.
-  - Fresh initialization still creates a persistent client-id.
-  - Issue-report and related diagnostic flows still serialize complete sensitive URLs.
-  - Unsafe custom-subscription URLs, redirects, oversized responses, and active !#include directives are not all rejected before use.
-  - App.init lifecycle checks still observe privacy-state/network/navigation violations on fresh install, schema-14 upgrade, and restart.
-  - Source and built bundles still contain disabled vendor-service markers and vendor content-script matches.
-  - pnpm production-license inventory generation fails with ERR_PNPM_MISSING_PACKAGE_INDEX_FILE; the required deterministic fallback generator is not present yet.
+Representative real red failures after Stage 1.2 contract corrections:
+  - App.init still calls setUninstallURL once with a non-empty link.adtidy.org vendor URL instead of clearing it with ''.
+  - Source scanning still finds BackendUpdateChecker.checkUpdate in both MV3 update handlers, while the allowed native onUpdateAvailable listener and local ExtensionUpdateService state remain covered by positive fixtures.
+  - Source scanning still finds network.sendHitStats, while local HitStatsApi initialization remains an allowed capability.
+  - The real Edge ../patches/<filter variant>/patch-s-1-1.patch paths pass for every approved regular/optimized filter ID, but cross-origin, HTTP, unknown-ID, variant-mismatch, traversal, invalid-name, and unknown-query paths are not rejected.
+  - openSiteReportPage still creates an external link.adtidy.org site-report tab; the gate now requires reporting to remain disabled until a local replacement is approved.
+  - text/plain ordinary prose and JSON-like content without a filter header or valid rule are still accepted as custom subscriptions; a valid HTTPS text/plain filter remains accepted.
+
+Additional real red failures:
+  - APP_SCHEMA_VERSION is 14, while the privacy cleanup migration requires 15; legacy privacy keys and client IDs remain present.
+  - Issue-report and shared-settings flows still serialize complete sensitive URLs and custom-subscription data.
+  - Unsafe custom-subscription URLs, redirects, response types, oversized responses, and active !#include directives are not all rejected before use.
+  - pnpm production-license inventory generation fails with ERR_PNPM_MISSING_PACKAGE_INDEX_FILE; the required deterministic fallback generator and distribution documents are not present yet.
+  - Source and built bundles still contain active/disabled vendor-service markers, vendor endpoints, and vendor content-script matches.
 
 Red-gate integrity notes:
   - Both target builds completed successfully and their manifests were verified as Chrome MV3 and Edge MV2.
+  - The corrected lifecycle contract preserves local update state, requires the MV3 native update listener, allows local hit-count initialization, and separately forbids vendor update checks and hit uploads.
   - The test failures are behavioral assertions against the current production implementation; there were no missing-import, mock-bootstrap, or test-framework failures.
   - Scanner positive fixtures pass, declarative filter data and inert source URL references are excluded, and the negative remote-Worker fixture is rejected.
   - This evidence records the expected pre-implementation red state. M2 production implementation has not started.

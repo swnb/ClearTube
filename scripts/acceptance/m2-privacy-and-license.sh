@@ -142,7 +142,8 @@ check_privacy_doc() {
         "20 MiB" \
         "!#include" \
         "DNS rebinding" \
-        "filters.adtidy.org"
+        "filters.adtidy.org" \
+        "/extension/edge/patches/{filter_id_or_filter_id_optimized}/{patch_name}.patch"
 }
 
 check_endpoint_policy_doc() {

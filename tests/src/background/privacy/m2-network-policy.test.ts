@@ -52,6 +52,7 @@ const MAX_CUSTOM_SUBSCRIPTION_BYTES = 20 * 1024 * 1024;
 const FILTER_BODY = '! Title: Test filter\n||example.com^';
 const EDGE_FILTER_ORIGIN = 'https://filters.adtidy.org';
 const EDGE_FILTER_BASE_PATH = '/extension/edge';
+const EDGE_PATCH_NAME = 'patch-s-1-1.patch';
 
 const createResponse = (url: string, body = FILTER_BODY, contentType = 'text/plain'): Response => ({
     ok: true,
@@ -82,6 +83,20 @@ const expectExactRequestPolicy = (
     expect(url.pathname).toBe(expectedPath);
     expect([...url.searchParams.keys()].sort()).toStrictEqual([...allowedQueryKeys].sort());
     expect(url.searchParams.has('cid')).toBe(false);
+};
+
+const expectExactPatchRequestPolicy = (
+    url: URL,
+    filterId: number,
+    useOptimizedFilters: boolean,
+): void => {
+    const filterVariant = `${filterId}${useOptimizedFilters ? '_optimized' : ''}`;
+    expectExactRequestPolicy(
+        url,
+        `${EDGE_FILTER_BASE_PATH}/patches/${filterVariant}/${EDGE_PATCH_NAME}`,
+    );
+    expect(url.search).toBe('');
+    expect(url.hash).toBe('');
 };
 
 describe('M2 automatic filter network policy', () => {
@@ -179,49 +194,74 @@ describe('M2 automatic filter network policy', () => {
         requestedUrls.forEach((url) => expectExactRequestPolicy(url, url.pathname));
     });
 
-    it.skipIf(__IS_MV3__)('allows one same-origin HTTPS Diff-Path request', async () => {
-        mockLocalStorage();
-        vi.spyOn(UserAgent, 'isEdge', 'get').mockReturnValue(true);
-        await network.init();
-        const patchPath = `${EDGE_FILTER_BASE_PATH}/filters/patch-s-1-1.patch`;
-        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => (
-            createResponse(String(input), '', 'text/plain')
-        ));
-        const rawFilter = `! Diff-Path: ${patchPath}\n${FILTER_BODY}`;
+    it.skipIf(__IS_MV3__)(
+        'resolves every approved Edge Diff-Path into its filter-variant patch directory',
+        async () => {
+            mockLocalStorage();
+            vi.spyOn(UserAgent, 'isEdge', 'get').mockReturnValue(true);
+            await network.init();
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => (
+                createResponse(String(input), '', 'text/plain')
+            ));
 
-        await network.downloadFilterRules({
-            filterUpdateOptions: { filterId: 1, ignorePatches: false },
-            forceRemote: true,
-            useOptimizedFilters: false,
-            rawFilter,
-        });
+            for (const filterId of PUBLIC_FILTER_IDS) {
+                for (const useOptimizedFilters of [false, true]) {
+                    const filterVariant = `${filterId}${useOptimizedFilters ? '_optimized' : ''}`;
+                    const rawFilter = `! Diff-Path: ../patches/${filterVariant}/${EDGE_PATCH_NAME}\n${FILTER_BODY}`;
 
-        const patchRequests = fetchSpy.mock.calls
-            .map(([input, init]) => ({ url: new URL(String(input)), method: init?.method ?? 'GET' }))
-            .filter(({ url }) => url.pathname === patchPath);
-        expect(patchRequests).toHaveLength(1);
-        expect(patchRequests[0]!.method).toBe('GET');
-        expectExactRequestPolicy(patchRequests[0]!.url, patchPath);
-    });
+                    await network.downloadFilterRules({
+                        filterUpdateOptions: { filterId, ignorePatches: false },
+                        forceRemote: true,
+                        useOptimizedFilters,
+                        rawFilter,
+                    });
+                }
+            }
+
+            const patchRequests = fetchSpy.mock.calls
+                .map(([input, init]) => ({ url: new URL(String(input)), method: init?.method ?? 'GET' }))
+                .filter(({ url }) => url.pathname.includes('/patches/'));
+            expect(patchRequests).toHaveLength(PUBLIC_FILTER_IDS.length * 2);
+            patchRequests.forEach(({ method }) => expect(method).toBe('GET'));
+            let requestIndex = 0;
+            for (const filterId of PUBLIC_FILTER_IDS) {
+                for (const useOptimizedFilters of [false, true]) {
+                    expectExactPatchRequestPolicy(patchRequests[requestIndex]!.url, filterId, useOptimizedFilters);
+                    requestIndex += 1;
+                }
+            }
+        },
+    );
 
     it.skipIf(__IS_MV3__).each([
-        'https://attacker.example/patch-s-1-1.patch',
-        'http://filters.adtidy.org/extension/edge/filters/patch-s-1-1.patch',
-    ])('rejects an unsafe built-in Diff-Path before the patch request: %s', async (diffPath) => {
-        mockLocalStorage();
-        vi.spyOn(UserAgent, 'isEdge', 'get').mockReturnValue(true);
-        await network.init();
-        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(createResponse(diffPath, '', 'text/plain'));
-        const rawFilter = `! Diff-Path: ${diffPath}\n${FILTER_BODY}`;
+        ['https://attacker.example/patch-s-1-1.patch', false],
+        ['http://filters.adtidy.org/extension/edge/patches/1/patch-s-1-1.patch', false],
+        ['../patches/999/patch-s-1-1.patch', false],
+        ['../patches/1_optimized/patch-s-1-1.patch', false],
+        ['../patches/1/../../escape/patch-s-1-1.patch', false],
+        ['../patches/1/evil-s-1-1.patch', false],
+        ['../patches/1/patch-s-1-1.patch?cache=unknown', false],
+        ['../patches/1/patch-s-1-1.patch', true],
+    ] as const)(
+        'rejects an unapproved built-in Diff-Path before the patch request: %s',
+        async (diffPath, useOptimizedFilters) => {
+            mockLocalStorage();
+            vi.spyOn(UserAgent, 'isEdge', 'get').mockReturnValue(true);
+            await network.init();
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+                createResponse(diffPath, '', 'text/plain'),
+            );
+            const rawFilter = `! Diff-Path: ${diffPath}\n${FILTER_BODY}`;
 
-        await expectRejected(network.downloadFilterRules({
-            filterUpdateOptions: { filterId: 1, ignorePatches: false },
-            forceRemote: true,
-            useOptimizedFilters: false,
-            rawFilter,
-        }));
-        expect(fetchSpy).not.toHaveBeenCalled();
-    });
+            await expectRejected(network.downloadFilterRules({
+                filterUpdateOptions: { filterId: 1, ignorePatches: false },
+                forceRemote: true,
+                useOptimizedFilters,
+                rawFilter,
+            }));
+            expect(fetchSpy).not.toHaveBeenCalled();
+        },
+    );
 
     it.skipIf(!__IS_MV3__)('loads a built-in MV3 list without any network download', async () => {
         vi.spyOn(FiltersStoragesAdapter, 'getFilterContent').mockResolvedValue(FILTER_BODY);
@@ -303,6 +343,17 @@ describe('M2 explicit custom subscription policy', () => {
         await expectRejected(CustomFilterLoader.downloadRulesWithTimeout(
             'https://filters.example/filter.txt',
         ));
+    });
+
+    it.each([
+        'This is ordinary prose, not an ad-blocking filter.',
+        '{"message":"not a filter list","rules":[]}',
+    ])('rejects text/plain without a filter header or valid rule: %s', async (body) => {
+        const url = 'https://filters.example/filter.txt';
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(createResponse(url, body));
+
+        await expectRejected(CustomFilterLoader.downloadRulesWithTimeout(url));
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
     });
 
     it('rejects responses larger than 20 MiB', async () => {

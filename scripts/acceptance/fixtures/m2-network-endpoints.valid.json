@@ -66,7 +66,7 @@
       "category": "automatic-filter-data",
       "method": "GET",
       "origin": "https://filters.adtidy.org",
-      "path": "/extension/edge/filters/{patch_name}.patch",
+      "path": "/extension/edge/patches/{filter_id_or_filter_id_optimized}/{patch_name}.patch",
       "query": {
         "allowedKeys": [],
         "forbiddenKeys": ["cid"],
@@ -74,7 +74,7 @@
       },
       "trigger": "automatic",
       "manifestScope": ["mv2"],
-      "description": "Same-origin Edge Diff-Path patch."
+      "description": "Same-origin Edge Diff-Path patch resolved from ../patches/<approved filter variant>/<approved patch name>."
     },
     {
       "id": "custom-subscription",

@@ -129,17 +129,13 @@ describe('M2 diagnostic and report redaction', () => {
         expect(shareParams).not.toHaveProperty('hit_details');
     });
 
-    it('opens a site report with the hostname only', async () => {
+    it('keeps site reporting disabled until a local replacement is approved', async () => {
         const createTabSpy = vi.spyOn(browser.tabs, 'create').mockResolvedValue({} as browser.Tabs.Tab);
+        const updateTabSpy = vi.spyOn(browser.tabs, 'update').mockResolvedValue({} as browser.Tabs.Tab);
 
         await PagesApiCommon.openSiteReportPage(SENSITIVE_PAGE_URL, ForwardFrom.Popup);
 
-        expect(createTabSpy).toHaveBeenCalledTimes(1);
-        const [{ url }] = createTabSpy.mock.calls[0]!;
-        expect(typeof url).toBe('string');
-        expectNoSensitiveValues(String(url));
-        const reportParams = new URL(String(url)).searchParams;
-        expect(reportParams.get('domain')).toBe('example.com');
-        expect(reportParams.has('url')).toBe(false);
+        expect(createTabSpy).not.toHaveBeenCalled();
+        expect(updateTabSpy).not.toHaveBeenCalled();
     });
 });

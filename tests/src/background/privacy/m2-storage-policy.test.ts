@@ -46,9 +46,6 @@ const LEGACY_PRIVACY_KEYS = [
     'safebrowsing-suspended-from',
     'viewed-notifications',
     'viewed-notification-time',
-    'manual-extension-update',
-    'auto-update-state-mv3',
-    'auto-update-config-mv3',
 ];
 
 const FILTER_CACHE = {
@@ -56,6 +53,11 @@ const FILTER_CACHE = {
     conversionData_1: { convertedCount: 0 },
 };
 const PRESERVED_FILTER_UPDATE_PERIOD_MS = 24 * 60 * 60 * 1000;
+const PRESERVED_LOCAL_UPDATE_STATE = {
+    'manual-extension-update': { version: '5.4.4.0' },
+    'auto-update-state-mv3': JSON.stringify({ nextVersion: '5.4.4.0' }),
+    'auto-update-config-mv3': JSON.stringify({ iconDelayMs: 60_000 }),
+};
 
 const expectPrivacySettingsDisabled = (settings: Record<string, unknown>): void => {
     expect(settings[SettingOption.AllowAnonymizedUsageData]).toBe(false);
@@ -95,6 +97,7 @@ describe('M2 privacy lifecycle policy', () => {
         const storage = mockLocalStorage({
             ...legacyData,
             ...FILTER_CACHE,
+            ...PRESERVED_LOCAL_UPDATE_STATE,
             [CLIENT_ID_KEY]: 'legacy-client-id',
             [ADGUARD_SETTINGS_KEY]: {
                 ...defaultSettings,
@@ -120,6 +123,9 @@ describe('M2 privacy lifecycle policy', () => {
         expect(data[CLIENT_ID_KEY]).toBeUndefined();
         expect(data.filterContent_1).toBe(FILTER_CACHE.filterContent_1);
         expect(data.conversionData_1).toStrictEqual(FILTER_CACHE.conversionData_1);
+        expect(Object.fromEntries(
+            Object.keys(PRESERVED_LOCAL_UPDATE_STATE).map((key) => [key, data[key]]),
+        )).toStrictEqual(PRESERVED_LOCAL_UPDATE_STATE);
         const settings = data[ADGUARD_SETTINGS_KEY] as Record<string, unknown>;
         expectPrivacySettingsDisabled(settings);
         expect(settings[SettingOption.FiltersUpdatePeriod]).toBe(PRESERVED_FILTER_UPDATE_PERIOD_MS);
@@ -131,6 +137,9 @@ describe('M2 privacy lifecycle policy', () => {
         expect(restartedData[CLIENT_ID_KEY]).toBeUndefined();
         expect(restartedData.filterContent_1).toBe(FILTER_CACHE.filterContent_1);
         expect(restartedData.conversionData_1).toStrictEqual(FILTER_CACHE.conversionData_1);
+        expect(Object.fromEntries(
+            Object.keys(PRESERVED_LOCAL_UPDATE_STATE).map((key) => [key, restartedData[key]]),
+        )).toStrictEqual(PRESERVED_LOCAL_UPDATE_STATE);
         expectPrivacySettingsDisabled(restartedData[ADGUARD_SETTINGS_KEY] as Record<string, unknown>);
         expect((restartedData[ADGUARD_SETTINGS_KEY] as Record<string, unknown>)[
             SettingOption.FiltersUpdatePeriod

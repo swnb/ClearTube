@@ -24,16 +24,16 @@ const SOURCE_RUNTIME_PATTERNS = [
     ['A-B test execution', /\bABTestManager\s*\./],
     ['promo initialization', /\bPromoNotificationService\.init\s*\(/],
     ['safe browsing initialization', /\bSafebrowsingService\.init\s*\(/],
-    ['hit statistics initialization', /\bHitStatsApi\.init\s*\(/],
-    ['vendor extension update initialization', /\bExtensionUpdateService\.init\s*\(/],
+    ['filter hit statistics upload', /\bnetwork\.sendHitStats\s*\(/],
+    ['vendor backend extension update check', /\bBackendUpdateChecker\.checkUpdate\s*\(/],
 ];
 const BUILD_RUNTIME_MARKERS = [
     'TelemetryDataCollector',
     'ABTestManager',
     'PromoNotificationService',
     'SafebrowsingService',
-    'HitStatsApi',
-    'ExtensionUpdateService',
+    'sendHitStats',
+    'BackendUpdateChecker',
 ];
 
 const failures = [];

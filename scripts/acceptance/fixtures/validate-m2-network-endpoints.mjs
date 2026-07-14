@@ -16,7 +16,10 @@ const REQUIRED_AUTOMATIC_ENDPOINTS = new Map([
     ['builtin-i18n', '/extension/edge/filters_i18n.js'],
     ['builtin-rules', '/extension/edge/filters/{filter_id}.txt'],
     ['builtin-optimized-rules', '/extension/edge/filters/{filter_id}_optimized.txt'],
-    ['builtin-same-origin-patch', '/extension/edge/filters/{patch_name}.patch'],
+    [
+        'builtin-same-origin-patch',
+        '/extension/edge/patches/{filter_id_or_filter_id_optimized}/{patch_name}.patch',
+    ],
 ]);
 const REQUIRED_DISABLED_ENDPOINTS = new Map([
     ['telemetry-event-release', ['https://api.agrd-tm.com', '/api/v1/event']],
