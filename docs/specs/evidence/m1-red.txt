@@ -1,0 +1,5 @@
+命令：rtk bash scripts/acceptance/m1-upstream-baseline.sh
+退出码：1
+日期：2026-07-14
+
+M1 FAIL: 尚未导入锁定上游基线：fork HEAD 不包含 bc9eba3677777bb76c320633c131477ff53afeb1

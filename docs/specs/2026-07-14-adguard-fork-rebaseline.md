@@ -1,6 +1,6 @@
 # 基于 AdGuard Browser Extension 重建 ClearTube Spec
 
-状态：Plan Gate 待确认  
+状态：Plan Gate 已批准；M0 已验证
 最后更新：2026-07-14  
 工作目录：`/Users/asyncrustacean/projects/adblock`
 
@@ -12,7 +12,7 @@
 
 ### 本地现状
 
-- 当前目录不是 Git 仓库，没有 commit、branch 或 remote；直接删除无法恢复。
+- M0 前当前目录不是 Git 仓库，没有 commit、branch 或 remote；直接删除无法恢复。现已用本地 Git checkpoint 和恢复分支消除这一直接风险，但仍没有异地备份。
 - 当前实现是约 100 KiB 的 Chrome / Edge Manifest V3 YouTube 定点原型，只有 8 条静态 DNR 规则和单文件 content script。
 - 当前唯一自动验收命令是 `rtk npm run check`；2026-07-14 实跑结果为 3/3 测试通过，但不覆盖浏览器运行、真实广告、订阅、站点例外、隐私或性能。
 - 当前产品契约包括：本地处理、无遥测、不上传浏览数据、可按站点停用、YouTube 专项兼容，以及不得粗暴阻断 `googlevideo.com` 导致正文视频损坏。
@@ -61,26 +61,31 @@
 
 ## 未决问题
 
-### 必须确认（阻塞）
+### 已确认（2026-07-14，均采用推荐 A）
 
 - Q1：是否接受 GPL-3.0 fork 与分发义务？
+  - 决定：接受 A，继续使用 AdGuard 源码并履行 GPL-3.0 义务。
   - A：接受，继续使用 AdGuard 源码（推荐，且与本次 fork 指令一致）。
   - B：不接受，停止 AdGuard fork，改回自研或选择兼容许可证的内核。
   - 不决定的后果：不能合法确定代码导入与后续分发方式。
 - Q2：产品范围是什么？
+  - 决定：接受 A，ClearTube 为通用内容拦截器，YouTube 是首要专项场景。
   - A：ClearTube 通用内容拦截器，YouTube 是首要专项场景（推荐，复用上游成熟能力）。
   - B：仍只做 YouTube，但使用 AdGuard 内核。
   - 不决定的后果：无法确定应保留的上游页面、权限、过滤列表和 UI 范围。
 - Q3：产品身份如何处理？
+  - 决定：接受 A，保留 ClearTube 独立品牌并披露基于 AdGuard Browser Extension。
   - A：保留 ClearTube 独立品牌并明确“基于 AdGuard Browser Extension”（推荐）。
   - B：采用新的独立品牌。
   - C：继续使用 AdGuard 品牌；不推荐，除非另有明确商标授权。
   - 不决定的后果：manifest、UI、本地化、图标、商店元数据均无法收口。
 - Q4：“fork”是否包含立即创建远端 GitHub 仓库？
+  - 决定：接受 A，先完成本地可追溯 fork；不创建远端仓库、不 push、不发布。
   - A：先完成本地可追溯 fork，只配置只读 `upstream`，远端发布后置（推荐）。
   - B：立即创建远端 fork；需要用户指定 GitHub owner/org，并单独授权外部写操作。
   - 不决定的后果：若选 B，当前缺少目标 owner/org；若选 A，不阻塞本地执行。
 - Q5：上游基线选择？
+  - 决定：接受 A，锁定 `v5.4.3.1` / `bc9eba3677777bb76c320633c131477ff53afeb1`。
   - A：正式版 `v5.4.3.1` / `bc9eba3677777bb76c320633c131477ff53afeb1`（推荐）。
   - B：2026-07-14 的 `master` HEAD `3db0d614806984803cc4d5976fd64d78917999f2`。
   - 不决定的后果：无法建立可复现构建和后续差异基准。
@@ -88,7 +93,7 @@
 ### 可带假设推进
 
 - A1：首轮只做本地侧载验收，不发布 Chrome Web Store；若错误，影响发布材料和商店政策检查，不影响基线导入。
-- A2：保留上游完整功能结构，但 ClearTube 首轮发布门槛只覆盖 Chrome MV3 与 Edge；若错误，需要扩大浏览器构建和人工矩阵。
+- A2：保留上游完整功能结构，但 ClearTube 首轮发布门槛只覆盖 Chrome MV3 与上游 Edge target；已验证 `v5.4.3.1` 的 Edge target 为 MV2。若目标要求 Edge MV3，需要另立升级里程碑，不能由当前 tag 的构建结果证明。
 - A3：过滤列表更新作为声明式数据保留；同步、遥测、崩溃上报、推广和支持上报默认关闭或移除，直到 M2 逐项审计证明符合产品承诺。
 - A4：现有“今日/累计处理统计”不直接迁移；先在 M2 定义统一口径，避免把 cosmetic、网络和站点 adapter 命中重复计数。
 - A5：现有 YouTube 加速/跳过脚本只作为回归参考；仅在可复现证明上游能力不足后，才以隔离 adapter 方式引入最小专项逻辑。
@@ -98,7 +103,7 @@
 | # | 类型 | 范围 | 范围外 | 验收检查（可运行） | 高风险 |
 | --- | --- | --- | --- | --- | --- |
 | M0 | 恢复与来源锁定 | 初始化 Git；提交当前原型；建立 `legacy/cleartube-prototype`；配置 `upstream`；fetch 并校验 tag/SHA；建立许可证与来源清单；为 M1 准备已提交且已跑红的验收脚本 | 不切换当前运行代码；不安装上游依赖；不改广告行为 | `rtk bash scripts/acceptance/m0-repository-baseline.sh` | 否；完成后必须为 M1 再次停下确认 |
-| M1 | 原样上游基线 | 从锁定 tag 建立 fork 主线并替换工作树；保留 spec/验收资产；安装锁定依赖；跑通 Chrome MV3 / Edge dev build、lint、unit tests；记录原始上游结果 | 不做品牌、隐私策略或 YouTube 自定义 | `rtk bash scripts/acceptance/m1-upstream-baseline.sh` | 是：替换现有工作树 |
+| M1 | 原样上游基线 | 从锁定 tag 建立 fork 主线并替换工作树；保留 spec/验收资产；安装锁定依赖；跑通 Chrome MV3 与上游 Edge target（该 tag 为 MV2）的 dev build、lint、unit tests；记录原始上游结果 | 不做品牌、隐私策略或 YouTube 自定义 | `rtk bash scripts/acceptance/m1-upstream-baseline.sh` | 是：替换现有工作树 |
 | M2 | Fork 策略与隐私边界 | 审计所有外连端点、默认设置、过滤源、更新、同步、遥测、上报与推广；按确认策略禁用或隔离；补齐来源、LICENSE、NOTICE、修改说明和隐私测试 | 不做视觉重设计；不加 YouTube 私有选择器 | `rtk bash scripts/acceptance/m2-privacy-and-license.sh` | 是：隐私/安全边界 |
 | M3 | ClearTube 产品壳 | 按已确认品牌修改 manifest、中文本地化、图标、popup/options；保留全局开关、当前站点停用、列表状态和基础诊断；统计仅在口径确认后实现 | 不修改通用过滤内核；不发布商店 | `rtk bash scripts/acceptance/m3-product-shell.sh` | 否 |
 | M4 | YouTube 回归与最小专项 | 建立固定网络/DOM fixture、正文负向样本和 Playwright 回归；先验证上游；只有确有失败时才增加隔离的 YouTube adapter；真实站点另跑 smoke | 不承诺永久绕过；不把站点私有逻辑塞进通用内核 | `rtk bash scripts/acceptance/m4-youtube-regression.sh` | 否；真实站点结果有时效性 |
@@ -168,6 +173,7 @@ rtk pnpm test:integration dev
 | 上游默认网络服务可能不符合“无遥测”承诺 | 未知，必须审计 | M2 端点/默认状态/产物三层检查 | 仅静态扫描不能证明全部运行时行为 |
 | YouTube 行为持续变化 | 已验证的领域事实 | fixture + 正文负向样本 + 时效性 smoke；fail-open | 真实广告样本不可完全确定复现 |
 | 锁定 release 落后于 master 修复 | 合理推断 | 基线稳定优先；后续单独同步并重跑全套验收 | 安全修复需建立持续跟踪流程 |
+| Edge target 仍是 MV2 | 已验证：`v5.4.3.1` 的 Edge 构建合并 `manifest_version: 2` 的 common manifest | M1 如实验证 Edge MV2，不把浏览器名等同于 MV3 | 若发布目标要求 Edge MV3，需要评估上游新版本或新增迁移里程碑 |
 
 ## 进度日志
 
@@ -175,17 +181,17 @@ rtk pnpm test:integration dev
 | --- | --- | --- | --- | --- |
 | 发现 | 已验证 | 2026-07-14 | `rtk npm run check`：3/3 通过；本地文件与设计文档只读审计 | 当前目录不是 Git 仓库 |
 | 上游调研 | 已验证 | 2026-07-14 | 官方 URL、tag/SHA、GPL-3.0、`DEVELOPMENT.md`、GitHub Actions 工具链 | release tag 与 master 均可取，推荐稳定 release |
-| Plan Gate | 待确认 | - | 本 spec | Q1-Q5 尚未获得用户明确确认 |
-| M0 | 未开始 | - | - | - |
-| M1 | 未开始 | - | - | - |
+| Plan Gate | 已批准 | 2026-07-14 | 用户明确回复“我批准”并要求继续 | Q1-Q5 均采用推荐 A |
+| M0 | 已验证 | 2026-07-14 | [`m0-green.txt`](evidence/m0-green.txt)、[`m1-red.txt`](evidence/m1-red.txt)、[`adguard-browser-extension.md`](../provenance/adguard-browser-extension.md) | checkpoint 与恢复分支已建立；M1 仍按预期为红；确认该 tag 的 Edge target 是 MV2 |
+| M1 | 未开始 | - | [`m1-red.txt`](evidence/m1-red.txt) | 尚未导入锁定上游基线；工作树替换仍需再次确认 |
 | M2 | 未开始 | - | - | - |
 | M3 | 未开始 | - | - | - |
 | M4 | 未开始 | - | - | - |
 | M5 | 未开始 | - | - | - |
 
-## Plan Gate 推荐批准项
+## Plan Gate 已批准项
 
-批准以下组合即可启动 M0：
+用户已于 `2026-07-14` 批准以下组合并要求继续：
 
 1. 接受 GPL-3.0 fork 与分发义务。
 2. 产品定位为 ClearTube 通用内容拦截器，YouTube 为首要专项场景。
@@ -194,3 +200,29 @@ rtk pnpm test:integration dev
 5. 锁定 `v5.4.3.1` / `bc9eba3677777bb76c320633c131477ff53afeb1`。
 
 M0 完成并展示可恢复 commit、legacy 分支和上游来源证据后，执行流程将按破坏性变更规则再次停下，请求 M1 工作树替换确认。
+
+## M0 验收报告
+
+**成功标准**：当前原型具有可恢复 checkpoint 与 `legacy/cleartube-prototype` 分支，官方 upstream 和锁定 tag/SHA 可机器校验，来源/许可证/工具链记录完整，原型回归保持通过，且 M1 在未导入基线时明确失败。
+
+**检查结果**
+
+| 检查 | 命令 | 结果 | 证据 |
+| --- | --- | --- | --- |
+| 恢复点与来源锁定 | `rtk bash scripts/acceptance/m0-repository-baseline.sh` | ✅ exit 0；legacy=`f1e4f836caca4841d84a839885e48f0490c0f053`；tag=`bc9eba3677777bb76c320633c131477ff53afeb1` | [`m0-green.txt`](evidence/m0-green.txt) |
+| 原型行为回归 | `rtk npm run check` | ✅ 3/3 tests passed | [`m0-green.txt`](evidence/m0-green.txt) |
+| M1 负向门禁 | `rtk bash scripts/acceptance/m1-upstream-baseline.sh` | ✅ 验收预期为 red；exit 1，明确报告 fork HEAD 尚不包含锁定 SHA | [`m1-red.txt`](evidence/m1-red.txt) |
+
+**复跑方式**：在 `/Users/asyncrustacean/projects/adblock` 的 `legacy/cleartube-prototype` 分支依次运行：
+
+```bash
+rtk bash scripts/acceptance/m0-repository-baseline.sh
+rtk npm run check
+rtk bash scripts/acceptance/m1-upstream-baseline.sh
+```
+
+前两项应退出 0；第三项在 M1 开始前应退出 1，并报告尚未导入锁定上游基线。
+
+**范围外**：M0 未切换、删除、移动或替换任何原型运行代码，未 checkout 上游工作树，未安装上游依赖，未创建远端 fork，未 push、发布或启动 M1。
+
+**残余风险**：Git 恢复分支不是异地备份；GPL-3.0 与商标仍需发布前法律复核；锁定 release 可能落后于 `master` 的修复；该 tag 的 Edge target 是 MV2，不能作为 Edge MV3 证据；M1 会替换工作树，仍属于需要再次确认的高风险里程碑。

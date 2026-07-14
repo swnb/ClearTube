@@ -5,6 +5,7 @@ readonly EXPECTED_BRANCH="legacy/cleartube-prototype"
 readonly EXPECTED_UPSTREAM="https://github.com/AdguardTeam/AdguardBrowserExtension.git"
 readonly EXPECTED_TAG="v5.4.3.1"
 readonly EXPECTED_SHA="bc9eba3677777bb76c320633c131477ff53afeb1"
+readonly RESEARCHED_MASTER_SHA="3db0d614806984803cc4d5976fd64d78917999f2"
 readonly PROVENANCE="docs/provenance/adguard-browser-extension.md"
 
 fail() {
@@ -52,7 +53,10 @@ for fact in \
     "2026-07-14" \
     "GPL-3.0" \
     "22.14.0" \
-    "10.7.1"; do
+    "10.7.1" \
+    "$RESEARCHED_MASTER_SHA" \
+    "Chrome MV3" \
+    "Edge MV2"; do
     rtk rg --fixed-strings --quiet "$fact" "$PROVENANCE" \
         || fail "$PROVENANCE 未记录：$fact"
 done
