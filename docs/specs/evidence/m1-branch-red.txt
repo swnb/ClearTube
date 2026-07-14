@@ -1,0 +1,18 @@
+日期：2026-07-14
+分支：main
+HEAD：7d66af32746a07b089ac9d31ac86f0a38efc9bbe
+基线：bc9eba3677777bb76c320633c131477ff53afeb1
+
+默认工具链：
+命令：rtk node --version && rtk pnpm --version
+退出码：0
+输出：
+v25.9.0
+10.17.1
+
+命令：rtk bash scripts/acceptance/m1-upstream-baseline.sh
+退出码：1
+输出：
+M1 FAIL: Node.js 版本应为 v22.14.0，实际为 v25.9.0
+
+结论：main 已通过 ancestry、治理路径白名单、clean worktree、上游结构和旧原型排除门禁；默认环境在安装前因 Node 版本不匹配明确转红，未触发 pnpm install 或 build。

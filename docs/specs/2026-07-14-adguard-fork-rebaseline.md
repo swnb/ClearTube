@@ -1,6 +1,6 @@
 # 基于 AdGuard Browser Extension 重建 ClearTube Spec
 
-状态：Plan Gate 已批准；M0 已验证
+状态：M1 已验证；M2 未开始
 最后更新：2026-07-14
 工作目录：`/Users/asyncrustacean/projects/adblock`
 
@@ -183,7 +183,7 @@ rtk pnpm test:integration dev
 | 上游调研 | 已验证 | 2026-07-14 | 官方 URL、tag/SHA、GPL-3.0、`DEVELOPMENT.md`、GitHub Actions 工具链 | release tag 与 master 均可取，推荐稳定 release |
 | Plan Gate | 已批准 | 2026-07-14 | 用户明确回复“我批准”并要求继续 | Q1-Q5 均采用推荐 A |
 | M0 | 已验证（reviewer/verifier 修正） | 2026-07-14 | [`m0-green.txt`](evidence/m0-green.txt)、[`m0-negative.txt`](evidence/m0-negative.txt)、[`m1-red.txt`](evidence/m1-red.txt)、[`m1-gate-dry-run.txt`](evidence/m1-gate-dry-run.txt)、[`adguard-browser-extension.md`](../provenance/adguard-browser-extension.md) | 锁定 checkpoint 全树身份；修复错误分支诊断与 RTK 路径摘要污染；禁用 upstream push；补强 M1 差异、clean-worktree 与真实构建门禁 |
-| M1 | 未开始 | - | [`m1-red.txt`](evidence/m1-red.txt)、[`m1-gate-dry-run.txt`](evidence/m1-gate-dry-run.txt) | 门禁 dry-run 已验证；当前 Node `v25.9.0`、pnpm `10.17.1` 不符合固定工具链；工作树替换仍需再次确认 |
+| M1 | 已验证 | 2026-07-14 | [`m1-branch-red.txt`](evidence/m1-branch-red.txt)、[`m1-green.txt`](evidence/m1-green.txt) | `main` 从锁定 tag 派生；上游源码零差异；隔离 Node `22.14.0` / pnpm `10.7.1` 下 install/lint/test/Chrome MV3/Edge MV2 build 全部通过 |
 | M2 | 未开始 | - | - | - |
 | M3 | 未开始 | - | - | - |
 | M4 | 未开始 | - | - | - |
@@ -199,7 +199,7 @@ rtk pnpm test:integration dev
 4. 先做本地可追溯 fork，不创建远端仓库、不 push、不发布。
 5. 锁定 `v5.4.3.1` / `bc9eba3677777bb76c320633c131477ff53afeb1`。
 
-M0 完成并展示可恢复 commit、legacy 分支和上游来源证据后，执行流程将按破坏性变更规则再次停下，请求 M1 工作树替换确认。
+M0 完成后，用户已明确授权执行 M1 工作树替换；M1 已按锁定 tag 完成。M2 尚未开始。
 
 ## M0 验收报告
 
@@ -231,4 +231,34 @@ M1 门禁 dry-run 的允许/禁止路径临时 commit、raw diff 输出与未安
 
 **范围外**：M0 未切换、删除、移动或替换任何原型运行代码，未 checkout 上游工作树，未安装上游依赖，未创建远端 fork，未 push、发布或启动 M1。
 
-**残余风险**：Git 恢复分支不是异地备份；`DISABLED` 通过无效 push URL 防止常规误操作，但不构成操作系统级网络隔离；GPL-3.0 与商标仍需发布前法律复核；锁定 release 可能落后于 `master` 的修复；该 tag 的 Edge target 是 MV2，不能作为 Edge MV3 证据；当前项目环境 Node `v25.9.0`、pnpm `10.17.1` 与 M1 固定的 Node `v22.14.0`、pnpm `10.7.1` 不符，M1 开始前必须切换；M1 的 install/lint/test/build 本轮未执行，工作树替换仍需再次确认。
+**残余风险**：Git 恢复分支不是异地备份；`DISABLED` 通过无效 push URL 防止常规误操作，但不构成操作系统级网络隔离；GPL-3.0 与商标仍需发布前法律复核；锁定 release 可能落后于 `master` 的修复；该 tag 的 Edge target 是 MV2，不能作为 Edge MV3 证据。M0 验收时记录的工具链与工作树替换风险已由 M1 的隔离工具链和锁定 tag 分支闭环，后续里程碑仍须继续使用明确门禁。
+
+## M1 验收报告
+
+**成功标准**：`main` 从锁定 SHA 派生且仅增加治理资产，上游源码与 tag 一致，旧原型路径消失，并在 Node `22.14.0` / pnpm `10.7.1` 下真实通过 frozen install、lint、unit tests、Chrome MV3 与 Edge MV2 build 及精确 manifest 验证。
+
+**检查结果**
+
+| 检查 | 命令 | 结果 | 证据 |
+| --- | --- | --- | --- |
+| main branch red | `rtk bash scripts/acceptance/m1-upstream-baseline.sh` | ✅ 预期 exit 1；默认 Node `v25.9.0` 在安装前被拒绝 | [`m1-branch-red.txt`](evidence/m1-branch-red.txt) |
+| 隔离工具链 | Volta Node 22 + `/tmp` pnpm 10.7.1 PATH | ✅ `node=v22.14.0`、`pnpm=10.7.1`；未改全局配置或 `package.json` | [`m1-green.txt`](evidence/m1-green.txt) |
+| 完整 M1 门禁 | `rtk volta run --node 22.14.0 --no-pnpm ... rtk bash scripts/acceptance/m1-upstream-baseline.sh` | ✅ exit 0；frozen install、lint、1216 tests、Chrome MV3/Edge MV2 build、manifest 3/2 全部通过 | [`m1-green.txt`](evidence/m1-green.txt) |
+| 上游原样基线 | `rtk proxy git diff --quiet v5.4.3.1 HEAD -- Extension tools package.json pnpm-lock.yaml LICENSE AGENTS.md` | ✅ exit 0；上游源码与锁定 tag 一致 | [`m1-green.txt`](evidence/m1-green.txt) |
+| 恢复与 remote | `rtk git rev-parse legacy/cleartube-prototype`；`rtk git remote -v` | ✅ legacy/checkpoint/tag 保留；upstream official fetch / `DISABLED` push | [`m1-green.txt`](evidence/m1-green.txt) |
+
+**复跑方式**：先在唯一临时目录准备 pnpm `10.7.1`，再把临时 pnpm bin 与 Volta Node 22 bin 置于内层 PATH：
+
+```bash
+rtk mktemp -d /tmp/cleartube-m1-toolchain.XXXXXX
+rtk volta run --node 22.14.0 --no-pnpm rtk npm install --prefix <toolchain-dir> pnpm@10.7.1
+rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk node --version
+rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk pnpm --version
+rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk bash scripts/acceptance/m1-upstream-baseline.sh
+```
+
+版本输出必须精确为 `v22.14.0` 与 `10.7.1`，最终脚本必须输出 `M1 PASS`。
+
+**范围外**：M1 未修改任何 `Extension/**`、`tools/**`、package/lockfile、LICENSE、AGENTS.md 或产品行为；未做品牌、隐私、遥测、YouTube 适配、集成测试、浏览器人工侧载、push、PR、发布或 M2 工作。
+
+**残余风险**：本机 Volta 2.0.2 虽接受 `--pnpm 10.7.1`，却仍解析全局 pnpm `10.17.1`，因此复跑依赖 `/tmp` 隔离 pnpm；`node_modules` 与 dev build 是 ignored 本地产物，不是可移植制品；单元测试和构建通过不等于浏览器人工行为、隐私边界或商店发布验收；Edge target 在该 tag 仍是 MV2。

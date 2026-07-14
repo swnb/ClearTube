@@ -1,0 +1,36 @@
+日期：2026-07-14
+分支：main
+治理 commit：7d66af32746a07b089ac9d31ac86f0a38efc9bbe
+基线：bc9eba3677777bb76c320633c131477ff53afeb1
+
+隔离工具链准备：
+- Volta 2.0.2 的 Node 22.14.0 生效。
+- Volta 的 --pnpm 10.7.1 在本机仍解析全局 pnpm 10.17.1，因此没有放宽门禁，也没有修改全局 Volta 或 package.json。
+- 使用 Node 22 在唯一前缀 /tmp/cleartube-m1-toolchain.G7Peji 安装 pnpm@10.7.1，并通过临时 PATH 运行验收。
+
+版本验证：
+node=v22.14.0
+pnpm=10.7.1
+
+完整命令：
+rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=/tmp/cleartube-m1-toolchain.G7Peji/bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk bash scripts/acceptance/m1-upstream-baseline.sh
+
+退出码：0
+
+关键结果：
+- pnpm install --frozen-lockfile：通过；锁定依赖安装完成。
+- pnpm lint：通过；ESLint、MV2 TypeScript、MV3 TypeScript 均通过。
+- pnpm test：通过；Test Files 116 passed、4 skipped；Tests 1216 passed、66 skipped；Vitest duration 59.32s。
+- 测试日志中的 ECONNREFUSED 来自“单个下载失败后继续”的预期测试分支，测试文件与总门禁均通过。
+- pnpm dev chrome-mv3：Rspack 1.6.6 成功；bundle task 1.824s。
+- pnpm dev edge：Rspack 1.6.6 成功；bundle task 2.091s。
+
+最终输出：
+M1 PASS: baseline=bc9eba3677777bb76c320633c131477ff53afeb1 node=v22.14.0 pnpm=10.7.1 chrome=build/dev/chrome-mv3/manifest.json edge=build/dev/edge/manifest.json
+
+独立核对：
+- build/dev/chrome-mv3/manifest.json：manifest_version=3
+- build/dev/edge/manifest.json：manifest_version=2
+- v5.4.3.1..HEAD 在 Extension、tools、package.json、pnpm-lock.yaml、LICENSE、AGENTS.md 上 diff quiet exit 0。
+- 旧原型根路径全部不存在。
+- node_modules、build/dev/chrome-mv3、build/dev/edge 均被 Git ignore；工作树 clean。
