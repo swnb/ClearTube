@@ -1,0 +1,196 @@
+# 基于 AdGuard Browser Extension 重建 ClearTube Spec
+
+状态：Plan Gate 待确认  
+最后更新：2026-07-14  
+工作目录：`/Users/asyncrustacean/projects/adblock`
+
+## 目标
+
+以 AdGuard Browser Extension 的可复现正式版本为代码基线，替换当前不完整的 YouTube 定点原型，形成一个可持续跟踪上游的 ClearTube 通用内容拦截器；首轮以 Chrome / Edge 和 YouTube 正文不受损为重点，并用可复跑的构建、测试、浏览器验收和许可证证据证明结果。
+
+## 已验证事实
+
+### 本地现状
+
+- 当前目录不是 Git 仓库，没有 commit、branch 或 remote；直接删除无法恢复。
+- 当前实现是约 100 KiB 的 Chrome / Edge Manifest V3 YouTube 定点原型，只有 8 条静态 DNR 规则和单文件 content script。
+- 当前唯一自动验收命令是 `rtk npm run check`；2026-07-14 实跑结果为 3/3 测试通过，但不覆盖浏览器运行、真实广告、订阅、站点例外、隐私或性能。
+- 当前产品契约包括：本地处理、无遥测、不上传浏览数据、可按站点停用、YouTube 专项兼容，以及不得粗暴阻断 `googlevideo.com` 导致正文视频损坏。
+
+### 官方上游
+
+- 官方仓库：`https://github.com/AdguardTeam/AdguardBrowserExtension.git`。
+- 默认分支：`master`；2026-07-14 查询到的 HEAD 为 `3db0d614806984803cc4d5976fd64d78917999f2`。
+- 最新正式 GitHub Release：`v5.4.3.1`；tag commit 为 `bc9eba3677777bb76c320633c131477ff53afeb1`。该 tag 是本方案推荐的可复现基线。
+- 上游 `package.json` 与 `LICENSE` 均声明 GPL-3.0；fork、修改和分发必须保留许可证、版权和对应源码义务。
+- 上游开发前置为 Node.js 22、pnpm 10、Git；GitHub Actions 固定 Node.js `22.14.0` 与 pnpm `10.7.1`。
+- 上游支持 TypeScript、React、MobX、Rspack、Vitest 与 Playwright，包含 MV2 / MV3、多浏览器构建、过滤引擎、订阅、cosmetic filtering、站点例外、设置页和过滤日志等成熟能力。
+
+## 非目标
+
+- 本轮不创建、push 或发布 GitHub fork，不创建 PR，不上传浏览器商店。
+- 不沿用 AdGuard 商标作为 ClearTube 的产品品牌，也不假定 GPL-3.0 自动授予商标使用权。
+- 不逐文件重写 AdGuard 内核，也不把当前原型的单文件运行时直接混入上游核心。
+- 不承诺永久或 100% 拦截 YouTube 广告；真实线上验证只能作为时效性 smoke 证据。
+- 首轮不扩展到 Safari；Firefox / Opera 的上游能力保留，但不是 ClearTube 首轮发布门槛。
+- 未经审计，不宣称上游默认设置满足 ClearTube 的“无遥测”与隐私承诺。
+
+## 约束
+
+- 任何删除或工作树替换前，必须先建立可恢复 Git checkpoint，并保留 `legacy/cleartube-prototype` 分支。
+- 上游 remote 命名为 `upstream`，基线必须同时记录 tag 与完整 commit SHA；不得用漂移的 `master` 充当发布基线。
+- fork 主线从 `v5.4.3.1` / `bc9eba3677777bb76c320633c131477ff53afeb1` 派生；后续上游同步使用独立 merge/rebase 里程碑，不在产品改动中隐式更新依赖或基线。
+- 项目采用 GPL-3.0 兼容分发，保留上游 LICENSE、版权头、修改说明和第三方 notices；本 spec 不替代法律审查。
+- ClearTube 自有需求通过配置、窄适配层、产品 UI 和测试实现，避免无必要改动过滤内核，降低上游同步成本。
+- 过滤列表更新可以是远程数据，但不得引入远程任意 JavaScript / WASM / 可执行逻辑。
+- 默认不上传浏览历史、页面正文、完整 URL、规则命中详情或自定义规则；任何外连端点必须分类、说明用途并有测试覆盖。
+- YouTube 兼容必须 fail-open：专项逻辑失效时允许漏拦截，不得破坏正文视频、声音、倍速、暂停或播放状态。
+- 每个执行里程碑必须先提交验收脚本并跑红，再实施到绿；`已实现`、`已验证`、`可发布` 分别记录。
+- 所有 shell 命令遵守 `~/.codex/RTK.md`，使用 `rtk` 前缀。
+- 上游导入后遵守其 `AGENTS.md`：源文件 GPL 版权头、MV2/MV3 文件分层、logger/JSDoc/import 规则，以及 `pnpm lint`、`pnpm test` 门禁。
+
+## 迁移边界
+
+| 分类 | 内容 | 处理方式 |
+| --- | --- | --- |
+| 保留为历史证据 | 当前全部原型文件、设计文档、中文文案、ClearTube 图标 | 完整提交到 `legacy/cleartube-prototype`，不在 fork 主线照搬文件结构 |
+| 迁移为行为契约 | 无遥测、本地存储、站点停用、YouTube 正文安全、DNR 不粗暴阻断正文资源 | 在上游测试体系中重写验收，不复用脆弱实现 |
+| 由上游替换 | `manifest.json`、`package.json`、background/content runtime、8 条手写规则、简易 popup 与校验脚本 | 以锁定 tag 的对应模块整体替换 |
+| 必须重写 | README、架构路线、来源说明、LICENSE / NOTICE、品牌与版本信息 | 如实声明 AdGuard fork 与修改关系 |
+| 默认删除 | `_metadata/generated_indexed_rulesets/_ruleset1` | 浏览器生成缓存，不进入源码基线 |
+
+## 未决问题
+
+### 必须确认（阻塞）
+
+- Q1：是否接受 GPL-3.0 fork 与分发义务？
+  - A：接受，继续使用 AdGuard 源码（推荐，且与本次 fork 指令一致）。
+  - B：不接受，停止 AdGuard fork，改回自研或选择兼容许可证的内核。
+  - 不决定的后果：不能合法确定代码导入与后续分发方式。
+- Q2：产品范围是什么？
+  - A：ClearTube 通用内容拦截器，YouTube 是首要专项场景（推荐，复用上游成熟能力）。
+  - B：仍只做 YouTube，但使用 AdGuard 内核。
+  - 不决定的后果：无法确定应保留的上游页面、权限、过滤列表和 UI 范围。
+- Q3：产品身份如何处理？
+  - A：保留 ClearTube 独立品牌并明确“基于 AdGuard Browser Extension”（推荐）。
+  - B：采用新的独立品牌。
+  - C：继续使用 AdGuard 品牌；不推荐，除非另有明确商标授权。
+  - 不决定的后果：manifest、UI、本地化、图标、商店元数据均无法收口。
+- Q4：“fork”是否包含立即创建远端 GitHub 仓库？
+  - A：先完成本地可追溯 fork，只配置只读 `upstream`，远端发布后置（推荐）。
+  - B：立即创建远端 fork；需要用户指定 GitHub owner/org，并单独授权外部写操作。
+  - 不决定的后果：若选 B，当前缺少目标 owner/org；若选 A，不阻塞本地执行。
+- Q5：上游基线选择？
+  - A：正式版 `v5.4.3.1` / `bc9eba3677777bb76c320633c131477ff53afeb1`（推荐）。
+  - B：2026-07-14 的 `master` HEAD `3db0d614806984803cc4d5976fd64d78917999f2`。
+  - 不决定的后果：无法建立可复现构建和后续差异基准。
+
+### 可带假设推进
+
+- A1：首轮只做本地侧载验收，不发布 Chrome Web Store；若错误，影响发布材料和商店政策检查，不影响基线导入。
+- A2：保留上游完整功能结构，但 ClearTube 首轮发布门槛只覆盖 Chrome MV3 与 Edge；若错误，需要扩大浏览器构建和人工矩阵。
+- A3：过滤列表更新作为声明式数据保留；同步、遥测、崩溃上报、推广和支持上报默认关闭或移除，直到 M2 逐项审计证明符合产品承诺。
+- A4：现有“今日/累计处理统计”不直接迁移；先在 M2 定义统一口径，避免把 cosmetic、网络和站点 adapter 命中重复计数。
+- A5：现有 YouTube 加速/跳过脚本只作为回归参考；仅在可复现证明上游能力不足后，才以隔离 adapter 方式引入最小专项逻辑。
+
+## Milestones
+
+| # | 类型 | 范围 | 范围外 | 验收检查（可运行） | 高风险 |
+| --- | --- | --- | --- | --- | --- |
+| M0 | 恢复与来源锁定 | 初始化 Git；提交当前原型；建立 `legacy/cleartube-prototype`；配置 `upstream`；fetch 并校验 tag/SHA；建立许可证与来源清单；为 M1 准备已提交且已跑红的验收脚本 | 不切换当前运行代码；不安装上游依赖；不改广告行为 | `rtk bash scripts/acceptance/m0-repository-baseline.sh` | 否；完成后必须为 M1 再次停下确认 |
+| M1 | 原样上游基线 | 从锁定 tag 建立 fork 主线并替换工作树；保留 spec/验收资产；安装锁定依赖；跑通 Chrome MV3 / Edge dev build、lint、unit tests；记录原始上游结果 | 不做品牌、隐私策略或 YouTube 自定义 | `rtk bash scripts/acceptance/m1-upstream-baseline.sh` | 是：替换现有工作树 |
+| M2 | Fork 策略与隐私边界 | 审计所有外连端点、默认设置、过滤源、更新、同步、遥测、上报与推广；按确认策略禁用或隔离；补齐来源、LICENSE、NOTICE、修改说明和隐私测试 | 不做视觉重设计；不加 YouTube 私有选择器 | `rtk bash scripts/acceptance/m2-privacy-and-license.sh` | 是：隐私/安全边界 |
+| M3 | ClearTube 产品壳 | 按已确认品牌修改 manifest、中文本地化、图标、popup/options；保留全局开关、当前站点停用、列表状态和基础诊断；统计仅在口径确认后实现 | 不修改通用过滤内核；不发布商店 | `rtk bash scripts/acceptance/m3-product-shell.sh` | 否 |
+| M4 | YouTube 回归与最小专项 | 建立固定网络/DOM fixture、正文负向样本和 Playwright 回归；先验证上游；只有确有失败时才增加隔离的 YouTube adapter；真实站点另跑 smoke | 不承诺永久绕过；不把站点私有逻辑塞进通用内核 | `rtk bash scripts/acceptance/m4-youtube-regression.sh` | 否；真实站点结果有时效性 |
+| M5 | 发布就绪（不发布） | 全量 lint/test/build/integration、包体、权限、隐私、许可证、升级/回滚与浏览器人工清单；生成验收报告 | 不 push、不建 PR、不上传商店 | `rtk bash scripts/acceptance/m5-release-readiness.sh` | 否；`可发布`仍需商店和法律确认 |
+
+## 验收检查设计
+
+### M0：恢复点与来源
+
+验收脚本至少断言：
+
+- 当前目录是 Git 仓库且工作树状态可解释。
+- `legacy/cleartube-prototype` 指向包含当前 README、设计文档、原型测试与图标的 commit。
+- `upstream` URL 精确为官方仓库。
+- `refs/tags/v5.4.3.1^{commit}` 精确解析为 `bc9eba3677777bb76c320633c131477ff53afeb1`。
+- provenance 记录官方 URL、tag、SHA、查询日期、GPL-3.0 和工具链版本。
+- 负向检查：脚本在 remote、tag、SHA 或 legacy 分支任一不匹配时非零退出。
+
+### M1：无本地功能改动的上游基线
+
+底层命令至少包括：
+
+```bash
+rtk pnpm install --frozen-lockfile
+rtk pnpm lint
+rtk pnpm test
+rtk pnpm dev chrome-mv3
+rtk pnpm dev edge
+```
+
+验收脚本还要断言构建产物存在、manifest 可解析、fork 起点可追溯到锁定 SHA，并记录上游原样失败而不是静默绕过。负向检查：不得把 `master` 的新 commit 或本地原型运行时代码混入基线。
+
+### M2：隐私与许可证
+
+验收脚本必须基于审计生成的端点 allowlist，扫描源码与产物，并运行默认设置/升级状态测试；过滤列表数据更新与遥测、同步、上报分别判定，不得用字符串全禁代替语义审计。负向检查至少覆盖：关闭的能力在 service worker 重启后不能恢复启用，且诊断中不出现完整 URL 或页面正文。
+
+### M3：产品壳
+
+验收覆盖 manifest 品牌、中文/英文回退、本地图标、全局开关、当前站点停用、过滤列表状态、基础诊断、键盘操作和 popup/options 布局。负向检查：产品层不得直接绕过上游 service/policy 边界写 DNR 或内核状态。
+
+### M4：YouTube
+
+固定 fixture 必须分别验证广告请求/节点被处理以及正文请求/节点被保留；正文视频的 `muted`、`volume`、`playbackRate`、暂停和当前播放状态不得被专项逻辑篡改。真实 YouTube 结果单独记录日期、浏览器版本、样本和截图，不替代确定性测试。
+
+### M5：发布就绪
+
+底层门禁至少包括：
+
+```bash
+rtk pnpm lint
+rtk pnpm test
+rtk pnpm dev chrome-mv3
+rtk pnpm dev edge
+rtk pnpm test:integration dev
+```
+
+此外检查 bundle size、权限理由、LICENSE / NOTICE、provenance、修改说明、无密钥/上游内部发布凭证、全新安装与升级/回滚。任何线上发布仍需单独授权。
+
+## 风险与权衡
+
+| 风险 | 已验证/推断 | 缓解 | 剩余风险 |
+| --- | --- | --- | --- |
+| 当前目录无 Git，删除不可恢复 | 已验证 | M0 先提交完整原型并建立 legacy 分支 | Git 不替代异地备份 |
+| GPL-3.0 与未来闭源/商业分发意图冲突 | 已验证许可证；产品意图未知 | Plan Gate 明确接受与披露；发布前法律复核 | 本 spec 不构成法律意见 |
+| AdGuard 商标与素材不能因源码 GPL 自动假定可用 | 合理风险，授权范围未核实 | 使用 ClearTube 独立品牌；M2 清点并替换产品标识 | 商店素材和翻译归属仍需逐项核实 |
+| 上游体量和复杂度显著增加 | 已验证 | 尽量配置/适配，不改内核；固定工具链；保持上游同步记录 | 构建时间、依赖供应链和维护成本增加 |
+| 上游默认网络服务可能不符合“无遥测”承诺 | 未知，必须审计 | M2 端点/默认状态/产物三层检查 | 仅静态扫描不能证明全部运行时行为 |
+| YouTube 行为持续变化 | 已验证的领域事实 | fixture + 正文负向样本 + 时效性 smoke；fail-open | 真实广告样本不可完全确定复现 |
+| 锁定 release 落后于 master 修复 | 合理推断 | 基线稳定优先；后续单独同步并重跑全套验收 | 安全修复需建立持续跟踪流程 |
+
+## 进度日志
+
+| # | 状态 | 完成时间 | 证据 | 意外与发现 |
+| --- | --- | --- | --- | --- |
+| 发现 | 已验证 | 2026-07-14 | `rtk npm run check`：3/3 通过；本地文件与设计文档只读审计 | 当前目录不是 Git 仓库 |
+| 上游调研 | 已验证 | 2026-07-14 | 官方 URL、tag/SHA、GPL-3.0、`DEVELOPMENT.md`、GitHub Actions 工具链 | release tag 与 master 均可取，推荐稳定 release |
+| Plan Gate | 待确认 | - | 本 spec | Q1-Q5 尚未获得用户明确确认 |
+| M0 | 未开始 | - | - | - |
+| M1 | 未开始 | - | - | - |
+| M2 | 未开始 | - | - | - |
+| M3 | 未开始 | - | - | - |
+| M4 | 未开始 | - | - | - |
+| M5 | 未开始 | - | - | - |
+
+## Plan Gate 推荐批准项
+
+批准以下组合即可启动 M0：
+
+1. 接受 GPL-3.0 fork 与分发义务。
+2. 产品定位为 ClearTube 通用内容拦截器，YouTube 为首要专项场景。
+3. 保留 ClearTube 独立品牌，并明确披露基于 AdGuard Browser Extension。
+4. 先做本地可追溯 fork，不创建远端仓库、不 push、不发布。
+5. 锁定 `v5.4.3.1` / `bc9eba3677777bb76c320633c131477ff53afeb1`。
+
+M0 完成并展示可恢复 commit、legacy 分支和上游来源证据后，执行流程将按破坏性变更规则再次停下，请求 M1 工作树替换确认。

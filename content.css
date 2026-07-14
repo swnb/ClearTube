@@ -1,0 +1,29 @@
+html[data-cleartube-enabled="true"] :is(
+  #masthead-ad,
+  #player-ads,
+  .video-ads,
+  .ytp-ad-message-container,
+  .ytp-ad-overlay-container,
+  .ytp-ad-player-overlay,
+  ytd-action-companion-ad-renderer,
+  ytd-ad-slot-renderer,
+  ytd-banner-promo-renderer,
+  ytd-companion-slot-renderer,
+  ytd-display-ad-renderer,
+  ytd-in-feed-ad-layout-renderer,
+  ytd-player-legacy-desktop-watch-ads-renderer,
+  ytd-promoted-sparkles-web-renderer,
+  ytd-promoted-video-renderer,
+  ytd-statement-banner-renderer
+) {
+  display: none !important;
+  visibility: hidden !important;
+}
+
+html[data-cleartube-enabled="true"] ytd-rich-item-renderer:has(
+  ytd-ad-slot-renderer,
+  ytd-in-feed-ad-layout-renderer,
+  ytd-promoted-sparkles-web-renderer
+) {
+  display: none !important;
+}

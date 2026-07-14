@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ClearTube</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <main class="popup-shell">
+      <header class="brand-row">
+        <div class="brand-mark" aria-hidden="true">
+          <span>CT</span>
+        </div>
+        <div>
+          <h1>ClearTube</h1>
+          <p id="status-text">正在读取状态</p>
+        </div>
+        <label class="switch" aria-label="启用广告拦截">
+          <input id="enabled-toggle" type="checkbox">
+          <span class="switch-track" aria-hidden="true"></span>
+        </label>
+      </header>
+
+      <section class="stats" aria-label="处理统计">
+        <div>
+          <span class="stat-label">今天</span>
+          <strong id="today-count">0</strong>
+        </div>
+        <div>
+          <span class="stat-label">累计</span>
+          <strong id="total-count">0</strong>
+        </div>
+      </section>
+
+      <footer class="footer-row">
+        <span>YouTube 网页</span>
+        <button id="reset-stats" type="button">清零统计</button>
+      </footer>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>
