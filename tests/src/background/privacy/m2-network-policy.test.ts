@@ -564,7 +564,7 @@ describe('M2 explicit custom subscription policy', () => {
         let reachedEnd = false;
         const stream = new ReadableStream<Uint8Array>({
             pull(controller) {
-                if (chunksRead <= 20) {
+                if (chunksRead <= 21) {
                     controller.enqueue(chunk);
                     chunksRead += 1;
                     return;
