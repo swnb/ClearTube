@@ -18,7 +18,7 @@
  * along with AdGuard Browser Extension. If not, see <http://www.gnu.org/licenses/>.
  */
 
-const fakeFilterV4WithDiffPath = `! Diff-Path: /some.patch
+const fakeFilterV4WithDiffPath = `! Diff-Path: ../patches/1/1-s-1700000000-3600.patch
 ! Title: Fake filter
 ! Description: Fake filter
 ! Version: 1.0.0.0

@@ -19,17 +19,10 @@
  */
 
 import browser from 'webextension-polyfill';
-import zod from 'zod';
 
 import { engine } from '../engine';
 import { MessageType, sendMessage } from '../../common/messages';
 import { logger } from '../../common/logger';
-import {
-    Forward,
-    ForwardAction,
-    ForwardFrom,
-} from '../../common/forward';
-import { CLIENT_ID_KEY } from '../../common/constants';
 import { ContentScriptInjector } from '../content-script-injector';
 import { messageHandler } from '../message-handler';
 import { ConnectionHandler } from '../connection-handler';
@@ -37,7 +30,6 @@ import {
     appContext,
     AppContextKey,
     settingsStorage,
-    browserStorage,
 } from '../storages';
 import {
     toasts,
@@ -62,16 +54,13 @@ import {
     FilteringLogService,
     eventService,
     DocumentBlockService,
-    PromoNotificationService,
     filterUpdateService,
-    Telemetry,
     SearchPageAccessService,
 } from '../services';
 import { SettingOption } from '../schema';
 import { getRunInfo } from '../utils';
 import { contextMenuEvents, settingsEvents } from '../events';
 import { KeepAlive } from '../keep-alive';
-import { getZodErrorMessage } from '../../common/error';
 import { NotImplementedError } from '../errors/not-implemented-error';
 
 /**
@@ -81,14 +70,6 @@ import { NotImplementedError } from '../errors/not-implemented-error';
  * and handle webextension API events for first install and update scenario.
  */
 export abstract class AppCommon {
-    /**
-     * The uninstall URL for the extension.
-     */
-    private static uninstallUrl = Forward.get({
-        action: ForwardAction.UninstallExtension,
-        from: ForwardFrom.Background,
-    });
-
     /**
      * Initializes all app services
      * and handle webextension API events for first install and update scenario.
@@ -159,9 +140,6 @@ export abstract class AppCommon {
             await UpdateApi.update(runInfo);
         }
 
-        // Initializes App storage data
-        await AppCommon.initClientId();
-
         // Initializes Settings storage data
         await SettingsApi.init();
 
@@ -188,13 +166,6 @@ export abstract class AppCommon {
 
         await PageStatsApi.init();
         await HitStatsApi.init();
-
-        /**
-         * Initializes promo notifications:
-         * - Initializes notifications storage
-         * - Adds listeners for notification events.
-         */
-        PromoNotificationService.init();
 
         // Adds listeners for settings events
         SettingsService.init();
@@ -279,8 +250,6 @@ export abstract class AppCommon {
         // And set filters last update timestamp for issue reporting in MV3
         await filterUpdateService.init();
 
-        await Telemetry.init();
-
         await sendMessage({ type: MessageType.AppInitialized });
 
         return isUpdate;
@@ -354,27 +323,11 @@ export abstract class AppCommon {
      */
     private static async setUninstallUrl(): Promise<void> {
         try {
-            await browser.runtime.setUninstallURL(AppCommon.uninstallUrl);
+            // Clear any URL persisted by an older upstream build. The fork does
+            // not navigate users to a vendor endpoint after uninstall.
+            await browser.runtime.setUninstallURL('');
         } catch (e) {
             logger.error('[ext.AppCommon.setUninstallUrl]: cannot set app uninstall url. Origin error:', e);
         }
-    }
-
-    /**
-     * Initializes App storage data.
-     */
-    private static async initClientId(): Promise<void> {
-        const storageClientId = await browserStorage.get(CLIENT_ID_KEY);
-        let clientId: string;
-
-        try {
-            clientId = zod.string().parse(storageClientId);
-        } catch (e) {
-            logger.warn('[ext.AppCommon.initClientId]: error while parsing client id, generating a new one, error: ', getZodErrorMessage(e));
-            clientId = InstallApi.genClientId();
-            await browserStorage.set(CLIENT_ID_KEY, clientId);
-        }
-
-        appContext.set(AppContextKey.ClientId, clientId);
     }
 }

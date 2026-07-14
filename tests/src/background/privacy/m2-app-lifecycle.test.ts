@@ -33,7 +33,8 @@ import { HitStatsApi, network } from '../../../../Extension/src/background/api';
 import { App } from '../../../../Extension/src/background/app';
 import { SettingOption } from '../../../../Extension/src/background/schema';
 import { SafebrowsingService } from '../../../../Extension/src/background/services/safebrowsing';
-import { PromoNotificationService, Telemetry } from '../../../../Extension/src/background/services';
+import { Telemetry } from '../../../../Extension/src/background/services';
+import { PromoNotificationService } from '../../../../Extension/src/background/services/ui/promo-notification';
 import {
     ADGUARD_SETTINGS_KEY,
     APP_VERSION_KEY,
@@ -48,16 +49,20 @@ vi.mock('../../../../Extension/src/background/engine');
 vi.mock('../../../../Extension/src/background/api/ui/icons');
 vi.mock('../../../../Extension/src/background/storages/notification');
 
-const { ExtensionUpdateService } = await import(
-    '../../../../Extension/src/background/services/extension-update/extension-update-service-mv3'
-);
-const { BackendUpdateChecker } = await import(
-    '../../../../Extension/src/background/services/extension-update/backend-update-checker-mv3'
-);
+type ExtensionUpdateServiceLike = {
+    init: () => Promise<void>;
+    handleExtensionReloadOnUpdate: () => Promise<void>;
+};
 
-declare global {
-    let sinonFakeServer: sinon.SinonFakeServer;
-}
+const extensionUpdateModulePath = [
+    '../../../../Extension/src/background/services/extension-update',
+    'extension-update-service-mv3',
+].join('/');
+const ExtensionUpdateService = __IS_MV3__
+    ? (await import(extensionUpdateModulePath) as {
+        ExtensionUpdateService: ExtensionUpdateServiceLike;
+    }).ExtensionUpdateService
+    : null;
 
 type HistoryStub = {
     resetHistory: () => void;
@@ -129,12 +134,10 @@ const expectLifecyclePrivacyContract = async (
     serviceSpies: {
         telemetry: ReturnType<typeof vi.spyOn>;
         hitStatsInit: ReturnType<typeof vi.spyOn>;
-        hitStatsUpload: ReturnType<typeof vi.spyOn>;
         promo: ReturnType<typeof vi.spyOn>;
         safebrowsing: ReturnType<typeof vi.spyOn>;
-        extensionUpdate: ReturnType<typeof vi.spyOn>;
-        extensionReloadUpdate: ReturnType<typeof vi.spyOn>;
-        backendUpdate: ReturnType<typeof vi.spyOn>;
+        extensionUpdate: ReturnType<typeof vi.spyOn> | null;
+        extensionReloadUpdate: ReturnType<typeof vi.spyOn> | null;
     },
 ): Promise<void> => {
     const data = await storage.get(null);
@@ -143,9 +146,8 @@ const expectLifecyclePrivacyContract = async (
 
     expect.soft(serviceSpies.telemetry).not.toHaveBeenCalled();
     expect.soft(serviceSpies.hitStatsInit).toHaveBeenCalledTimes(1);
-    expect.soft(serviceSpies.hitStatsUpload).not.toHaveBeenCalled();
+    expect.soft((network as unknown as Record<string, unknown>).sendHitStats).toBeUndefined();
     expect.soft(serviceSpies.promo).not.toHaveBeenCalled();
-    expect.soft(serviceSpies.backendUpdate).not.toHaveBeenCalled();
     const updateListenerCalls = getHistoryStub(chrome.runtime.onUpdateAvailable.addListener).getCalls();
     if (__IS_MV3__) {
         expect.soft(serviceSpies.extensionUpdate).toHaveBeenCalledTimes(1);
@@ -153,8 +155,8 @@ const expectLifecyclePrivacyContract = async (
         expect.soft(updateListenerCalls).toHaveLength(1);
         expect.soft(typeof updateListenerCalls[0]?.args[0]).toBe('function');
     } else {
-        expect.soft(serviceSpies.extensionUpdate).not.toHaveBeenCalled();
-        expect.soft(serviceSpies.extensionReloadUpdate).not.toHaveBeenCalled();
+        expect.soft(serviceSpies.extensionUpdate).toBeNull();
+        expect.soft(serviceSpies.extensionReloadUpdate).toBeNull();
         expect.soft(updateListenerCalls).toHaveLength(0);
         expect.soft(serviceSpies.safebrowsing).not.toHaveBeenCalled();
     }
@@ -164,8 +166,9 @@ const expectLifecyclePrivacyContract = async (
     expect.soft(uninstallCalls.map(({ args }) => args)).toStrictEqual([['']]);
     getNavigationUrls().forEach(expectLocalOrApprovedFilterUrl);
 
-    const fetchUrls = fetchSpy.mock.calls.map(([input]) => String(input));
-    const xhrUrls = globalThis.sinonFakeServer.requests
+    const fetchUrls = fetchSpy.mock.calls.map((call: Parameters<typeof fetch>) => String(call[0]));
+    const fakeServer = (globalThis as unknown as { sinonFakeServer: sinon.SinonFakeServer }).sinonFakeServer;
+    const xhrUrls = fakeServer.requests
         .slice(requestStartIndex)
         .map((request) => request.url);
     const requestUrls = [...fetchUrls, ...xhrUrls];
@@ -181,17 +184,18 @@ const expectLifecyclePrivacyContract = async (
 
 const runAppInit = async (storage: Storage.StorageArea) => {
     resetBrowserEffects();
-    const requestStartIndex = globalThis.sinonFakeServer.requests.length;
+    const fakeServer = (globalThis as unknown as { sinonFakeServer: sinon.SinonFakeServer }).sinonFakeServer;
+    const requestStartIndex = fakeServer.requests.length;
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const serviceSpies = {
         telemetry: vi.spyOn(Telemetry, 'init'),
         hitStatsInit: vi.spyOn(HitStatsApi, 'init'),
-        hitStatsUpload: vi.spyOn(network, 'sendHitStats'),
         promo: vi.spyOn(PromoNotificationService, 'init'),
         safebrowsing: vi.spyOn(SafebrowsingService, 'init'),
-        extensionUpdate: vi.spyOn(ExtensionUpdateService, 'init'),
-        extensionReloadUpdate: vi.spyOn(ExtensionUpdateService, 'handleExtensionReloadOnUpdate'),
-        backendUpdate: vi.spyOn(BackendUpdateChecker, 'checkUpdate'),
+        extensionUpdate: ExtensionUpdateService ? vi.spyOn(ExtensionUpdateService, 'init') : null,
+        extensionReloadUpdate: ExtensionUpdateService
+            ? vi.spyOn(ExtensionUpdateService, 'handleExtensionReloadOnUpdate')
+            : null,
     };
 
     await App.init();

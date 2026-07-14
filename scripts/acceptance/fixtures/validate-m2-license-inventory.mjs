@@ -1,11 +1,31 @@
 #!/usr/bin/env node
+/**
+ * Copyright (c) 2015-2026 Adguard Software Ltd.
+ *
+ * @file
+ * This file is part of AdGuard Browser Extension (https://github.com/AdguardTeam/AdguardBrowserExtension).
+ *
+ * AdGuard Browser Extension is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * AdGuard Browser Extension is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with AdGuard Browser Extension. If not, see <http://www.gnu.org/licenses/>.
+ */
 
 import fs from 'node:fs';
 
 const [generatedPath, expectedPath, noticesPath] = process.argv.slice(2);
 if (!generatedPath || !expectedPath || !noticesPath) {
-    console.error(
-        'usage: validate-m2-license-inventory.mjs <generated.json> <expected.json> <third-party-notices.md>',
+    process.stderr.write(
+        'usage: validate-m2-license-inventory.mjs '
+        + '<generated.json> <expected.json> <third-party-notices.md>\n',
     );
     process.exit(2);
 }
@@ -135,8 +155,8 @@ if (expectedPackages.length === 0) {
 }
 
 if (errors.length > 0) {
-    errors.forEach((error) => console.error(`license inventory error: ${error}`));
+    errors.forEach((error) => process.stderr.write(`license inventory error: ${error}\n`));
     process.exit(1);
 }
 
-console.log(`license inventory valid: ${expectedPackages.length} production package versions`);
+process.stdout.write(`license inventory valid: ${expectedPackages.length} production package versions\n`);

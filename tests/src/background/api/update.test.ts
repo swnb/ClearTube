@@ -49,6 +49,7 @@ import {
     getStorageFixturesV12,
     getStorageFixturesV13,
     getStorageFixturesV14,
+    getStorageFixturesV15,
     type StorageData,
 } from '../../../helpers';
 import { getRunInfo } from '../../../../Extension/src/background/utils';
@@ -186,6 +187,7 @@ describe('Update Api (without indexedDB)', () => {
             v12: getStorageFixturesV12(expires),
             v13: getStorageFixturesV13(expires),
             v14: getStorageFixturesV14(expires),
+            v15: getStorageFixturesV15(expires),
         };
 
         const targetVersion = Object.keys(migrationCasesData).pop() as keyof typeof migrationCasesData;
@@ -240,8 +242,8 @@ describe('Update Api (without indexedDB)', () => {
             );
         });
 
-        // Test for migration from V13 to V14: filter format migration
-        it('should migrate filter storage format from preprocessor to FilterList (v13 to v14)', async () => {
+        // Test the V13 filter-format migration on the complete latest migration chain.
+        it('should migrate filter storage format from preprocessor to FilterList (v13 to v15)', async () => {
             const [data] = getStorageFixturesV13(expires);
 
             if (!data) {
@@ -286,7 +288,7 @@ describe('Update Api (without indexedDB)', () => {
             expect((adguardSettings as any)['preserve-log-enabled']).toBe(false);
 
             // Verify schema version
-            expect(settings['schema-version']).toBe(14);
+            expect(settings['schema-version']).toBe(15);
         });
     });
 });

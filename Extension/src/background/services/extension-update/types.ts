@@ -116,7 +116,7 @@ export const AutoUpdateStateValidator = SharedUpdateStateValidator.merge(
 export type AutoUpdateState = SharedUpdateState & AutoUpdateSpecificState;
 
 /**
- * Possible statuses returned by {@link BackendUpdateChecker.checkUpdate}.
+ * Possible statuses returned by extension update checks.
  */
 export const enum UpdateCheckStatus {
     /**

@@ -30,7 +30,6 @@ export {
     type BlockingPageInitAppData,
     PopupService,
     type GetTabInfoForPopupResponse,
-    PromoNotificationService,
 } from './ui';
 export { FiltersService } from './filters';
 export { DocumentBlockService } from './document-block';
@@ -40,11 +39,7 @@ export {
     TelemetryEventName,
     TelemetryScreenName,
     type TelemetryApiEventData,
-    SyntheticIdGenerator,
-    TelemetryDataCollector,
     TelemetryPageTracker,
     Theme,
 } from './telemetry';
 export { SearchPageAccessService } from './searchPageAccessService';
-// Do not export SafebrowsingService here, because it will break MV3 build
-// because of dependencies with window object.

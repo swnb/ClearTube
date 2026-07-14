@@ -17,96 +17,34 @@
  * You should have received a copy of the GNU General Public License
  * along with AdGuard Browser Extension. If not, see <http://www.gnu.org/licenses/>.
  */
-import { logger } from '../../common/logger';
-import { type TelemetryApiEventData } from '../services';
+
+import { type TelemetryApiEventData } from '../services/telemetry/types';
 import { type SessionStartRequest, type SessionStartResponse } from '../services/telemetry/abtest/types';
-import { sessionStartResponseSchema } from '../schema/telemetry/sessionStartResponse';
 
 /**
- * API client for sending telemetry events to the telemetry service.
+ * Compatibility API that deliberately performs no telemetry network requests.
  */
 export class TelemetryApi {
     /**
-     * API endpoint path.
-     */
-    private static readonly API_PATH = 'api/v1/event';
-
-    /**
-     * Session start API endpoint path.
-     */
-    private static readonly SESSION_START_PATH = 'api/v1/session_start';
-
-    /**
-     * Sends a telemetry event to the telemetry service.
+     * Discards an upstream telemetry event.
      *
-     * @param data Telemetry event data to send.
+     * @param data Event payload retained only for source compatibility.
      */
     static async sendEvent(data: TelemetryApiEventData): Promise<void> {
-        const url = TelemetryApi.requestUrl;
-
-        const config: RequestInit = {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(data),
-        };
-
-        try {
-            const response = await fetch(url, config);
-
-            if (!response.ok) {
-                logger.error(`[ext.TelemetryApi.sendEvent]: Failed to send event: ${response.status}`);
-            }
-        } catch (error) {
-            logger.error('[ext.TelemetryApi.sendEvent]: Failed to send event');
-        }
+        // eslint-disable-next-line no-void -- The privacy boundary intentionally discards the compatibility payload.
+        void data;
     }
 
     /**
-     * Sends a session_start request to request A/B experiment variant assignments.
+     * Returns an empty experiment assignment without network access.
      *
-     * @param data Session start request data.
+     * @param data Session payload retained only for source compatibility.
      *
-     * @returns Parsed session start response.
+     * @returns Empty experiment assignment.
      */
     static async sendSessionStart(data: SessionStartRequest): Promise<SessionStartResponse> {
-        const url = new URL(TelemetryApi.SESSION_START_PATH, `https://${TELEMETRY_URL}`);
-
-        const config: RequestInit = {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(data),
-        };
-
-        try {
-            const response = await fetch(url, config);
-
-            if (!response.ok) {
-                logger.error(`[ext.TelemetryApi.sendSessionStart]: Failed to send session_start: ${response.status}`);
-                return { versions: {} };
-            }
-
-            const json = await response.json();
-            const parsed = sessionStartResponseSchema.parse(json);
-
-            return {
-                versions: parsed.versions as SessionStartResponse['versions'],
-            };
-        } catch (error) {
-            logger.error('[ext.TelemetryApi.sendSessionStart]: Failed to send session_start', error);
-            return { versions: {} };
-        }
-    }
-
-    /**
-     * Constructs the full URL for telemetry API requests.
-     *
-     * @returns The complete telemetry API URL.
-     */
-    private static get requestUrl(): string {
-        return new URL(TelemetryApi.API_PATH, `https://${TELEMETRY_URL}`).href;
+        // eslint-disable-next-line no-void -- The privacy boundary intentionally discards the compatibility payload.
+        void data;
+        return { versions: {} };
     }
 }

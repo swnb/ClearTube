@@ -39,21 +39,18 @@ import { ManualUpdateHandler } from './manual-update-handler-mv3';
  * ### Automatic update (Chrome native):
  * 1. Chrome detects update and downloads it in background.
  * 2. `chrome.runtime.onUpdateAvailable` event fires → state becomes `Available`.
- * 3. Before applying, checks AdGuard Backend API (fail-open: updates proceed even on 204 or errors).
- * 4. Extension reloads automatically after `IDLE_THRESHOLD_MS` of inactivity,
+ * 3. Extension reloads automatically after `IDLE_THRESHOLD_MS` of inactivity,
  *    or shows update icon after `ICON_DELAY_MS` and waits for user action.
- * 5. After reload, custom filters are updated in App.asyncInit(),
+ * 4. After reload, custom filters are updated in App.asyncInit(),
  *    then shows success/failure notification.
  *
  * ### Manual update (user-initiated):
- * 1. User clicks "Check for updates" → checks AdGuard Backend API.
- * 2. If backend confirms update, calls `chrome.runtime.requestUpdateCheck()`.
- * 3. Chrome downloads update → `onUpdateAvailable` fires → state becomes `Available`.
- * 4. Fire-and-forget backend analytics call (does not gate the update).
- * 5. User clicks "Update" button → extension reloads.
- * 6. After reload, custom filters are updated in App.asyncInit(),
+ * 1. User clicks "Check for updates" → calls `chrome.runtime.requestUpdateCheck()`.
+ * 2. Chrome downloads update → `onUpdateAvailable` fires → state becomes `Available`.
+ * 3. User clicks "Update" button → extension reloads.
+ * 4. After reload, custom filters are updated in App.asyncInit(),
  *    then shows success/failure notification.
- * 7. If no extension update found, custom filters are still updated (awaited).
+ * 5. If no extension update is found, custom filters are still updated (awaited).
  *
  * ### Chrome extensions page update:
  * 1. User clicks "Update" on chrome://extensions/.

@@ -46,6 +46,7 @@ import { App } from '../../../../Extension/src/background/app';
 import {
     ExtensionSpecificSettingsOption,
     FiltersOption,
+    GeneralSettingsOption,
     RootOption,
     SettingOption,
     StealthOption,
@@ -69,6 +70,35 @@ import {
 vi.mock('../../../../Extension/src/background/engine');
 vi.mock('../../../../Extension/src/background/api/ui/icons');
 vi.mock('../../../../Extension/src/background/storages/notification');
+
+type PrivacyExportConfig = {
+    [RootOption.ExtensionSpecificSettings]: {
+        [ExtensionSpecificSettingsOption.AllowAnonymizedUsageData]?: boolean;
+        [ExtensionSpecificSettingsOption.CollectHitsCount]: boolean;
+        [ExtensionSpecificSettingsOption.ShowInfoAboutAdguard]: boolean;
+        [ExtensionSpecificSettingsOption.ShowAppUpdatedInfo]: boolean;
+    };
+    [RootOption.GeneralSettings]: {
+        [GeneralSettingsOption.SafebrowsingEnabled]: boolean;
+    };
+};
+
+/**
+ * Applies the M2 privacy policy to an exported settings fixture.
+ *
+ * @param config Exported settings fixture to update.
+ *
+ * @returns The same fixture with removed remote capabilities disabled.
+ */
+const applyPrivacyExportPolicy = <T extends PrivacyExportConfig>(config: T): T => {
+    const extensionSettings = config[RootOption.ExtensionSpecificSettings];
+    extensionSettings[ExtensionSpecificSettingsOption.AllowAnonymizedUsageData] = false;
+    extensionSettings[ExtensionSpecificSettingsOption.CollectHitsCount] = false;
+    extensionSettings[ExtensionSpecificSettingsOption.ShowInfoAboutAdguard] = false;
+    extensionSettings[ExtensionSpecificSettingsOption.ShowAppUpdatedInfo] = false;
+    config[RootOption.GeneralSettings][GeneralSettingsOption.SafebrowsingEnabled] = false;
+    return config;
+};
 
 describe('Settings Api', () => {
     let storage: Storage.StorageArea;
@@ -187,7 +217,8 @@ describe('Settings Api', () => {
         it('Export settings', async () => {
             const exportedSettings = await SettingsApi.export();
 
-            expect(JSON.parse(exportedSettings)).toStrictEqual(getDefaultExportFixture(__IS_MV3__));
+            const expected = applyPrivacyExportPolicy(getDefaultExportFixture(__IS_MV3__));
+            expect(JSON.parse(exportedSettings)).toStrictEqual(expected);
         }, EXTENDED_TIMEOUT_MS);
 
         it('Imports exported settings for protocol v1', async () => {
@@ -203,7 +234,7 @@ describe('Settings Api', () => {
 
             const importedSettingsString = await SettingsApi.export();
 
-            const importedSettings = getImportedSettingsFromV1Fixture();
+            const importedSettings = applyPrivacyExportPolicy(getImportedSettingsFromV1Fixture());
 
             expect(JSON.parse(importedSettingsString)).toStrictEqual(importedSettings);
         }, EXTENDED_TIMEOUT_MS);
@@ -223,6 +254,7 @@ describe('Settings Api', () => {
 
             // Fill up optional fields
             userConfig[RootOption.Filters][FiltersOption.CustomFilters][1]!.title = filterNameFixture;
+            applyPrivacyExportPolicy(userConfig);
 
             expect(JSON.parse(importedSettingsString)).toStrictEqual(userConfig);
         }, EXTENDED_TIMEOUT_MS);
@@ -239,11 +271,11 @@ describe('Settings Api', () => {
             expect(importResult).toBeTruthy();
 
             const exportedSettingsString = await SettingsApi.export();
-            const EXPORTED_SETTINGS_V_2_0 = getExportedSettingsV2();
+            const EXPORTED_SETTINGS_V_2_0 = applyPrivacyExportPolicy(getExportedSettingsV2());
             expect(JSON.parse(exportedSettingsString)).toStrictEqual(EXPORTED_SETTINGS_V_2_0);
         }, EXTENDED_TIMEOUT_MS);
 
-        it('Imports optional AllowAnonymizedUsageData when present', async () => {
+        it('Does not import an AllowAnonymizedUsageData opt-in', async () => {
             await SettingsApi.setSetting(SettingOption.AllowAnonymizedUsageData, false);
             expect(SettingsApi.getSetting(SettingOption.AllowAnonymizedUsageData)).toBe(false);
 
@@ -254,12 +286,12 @@ describe('Settings Api', () => {
             const importResult = await SettingsApi.import(JSON.stringify(userConfig));
 
             expect(importResult).toBeTruthy();
-            expect(SettingsApi.getSetting(SettingOption.AllowAnonymizedUsageData)).toBe(true);
+            expect(SettingsApi.getSetting(SettingOption.AllowAnonymizedUsageData)).toBe(false);
         }, EXTENDED_TIMEOUT_MS);
 
         it('Sets AllowAnonymizedUsageData to default when not present in import', async () => {
             await SettingsApi.setSetting(SettingOption.AllowAnonymizedUsageData, true);
-            expect(SettingsApi.getSetting(SettingOption.AllowAnonymizedUsageData)).toBe(true);
+            expect(SettingsApi.getSetting(SettingOption.AllowAnonymizedUsageData)).toBe(false);
 
             const userConfig = getDefaultExportFixture(__IS_MV3__);
             // eslint-disable-next-line max-len
@@ -309,6 +341,7 @@ describe('Settings Api', () => {
 
             // Exported settings should be the same
             const exportedSettings = await SettingsApi.export();
+            applyPrivacyExportPolicy(userConfig);
             expect(JSON.parse(exportedSettings)).toStrictEqual(userConfig);
         }, EXTENDED_TIMEOUT_MS);
     });

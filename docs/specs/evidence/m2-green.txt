@@ -1,0 +1,119 @@
+M2 captured verification summary
+Date: 2026-07-15
+Baseline: bc9eba3677777bb76c320633c131477ff53afeb1 (AdGuard Browser Extension v5.4.3.1)
+
+Document class:
+  This is a structured receipt of the independent verifier and reviewer results.
+  It is not an original command log and does not claim to preserve full stdout/stderr.
+
+Success criterion:
+  Under Node.js v22.14.0 and pnpm 10.7.1, all 18 M2 privacy/license
+  gate groups, targeted privacy tests, endpoint and license contracts, Chrome
+  MV3 / Edge MV2 builds, source/build scanners, lint, the full unit suite, and
+  diff-check must pass. All reviewer findings must be closed and both the
+  independent verifier and final reviewer must return PASS. M2 verification
+  does not by itself establish release readiness.
+
+Captured commands and results:
+
+  The verifier used an isolated pnpm 10.7.1 installation and the equivalent
+  Volta wrapper below for every Node/pnpm probe, gate, lint, and test command;
+  no result in this receipt was established with the ambient Node/pnpm tools.
+
+  Toolchain preparation:
+    rtk mktemp -d /tmp/cleartube-m2-toolchain.XXXXXX
+    rtk volta run --node 22.14.0 --no-pnpm rtk npm install --prefix <toolchain-dir> pnpm@10.7.1
+
+1. Locked toolchain
+   Commands:
+     rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk node --version
+     rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk pnpm --version
+   Result:
+     v22.14.0
+     10.7.1
+
+2. Targeted M2 privacy suite
+   Command:
+     rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk pnpm exec vitest run tests/src/background/privacy
+   Result:
+     Test Files: 8 passed
+     Tests: 98 passed, 22 skipped
+
+3. Endpoint validator fixture
+   Command:
+     rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk node scripts/acceptance/fixtures/validate-m2-network-endpoints.mjs scripts/acceptance/fixtures/m2-network-endpoints.valid.json
+   Result:
+     exit 0
+     endpoint policy valid: scripts/acceptance/fixtures/m2-network-endpoints.valid.json
+
+4. Product endpoint policy
+   Command:
+     rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk node scripts/acceptance/fixtures/validate-m2-network-endpoints.mjs docs/network-endpoints.json
+   Result:
+     exit 0
+     endpoint policy valid: docs/network-endpoints.json
+
+5. Production license inventory
+   Authoritative gate command:
+     rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk bash scripts/acceptance/m2-privacy-and-license.sh
+   Result of its license sub-check:
+     pnpm's local store index was missing, so the checked-in deterministic
+     lockfile + installed-manifest fallback was exercised. The generated
+     inventory matched docs/production-license-inventory.json byte-for-byte
+     (cmp exit 0), and the validator accepted 230 production package versions.
+
+6. Complete M2 acceptance gate
+   Command:
+     rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk bash scripts/acceptance/m2-privacy-and-license.sh
+   Result:
+     exit 0
+     18/18 M2 check groups passed
+     Chrome MV3 dev build and manifest verification passed
+     Edge MV2 dev build and manifest verification passed
+     source scanner and both built-artifact scanners passed
+     M2 PASS: privacy, endpoint, build artifact, and license policy verified
+
+7. Lint
+   Command:
+     rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk pnpm lint
+   Result:
+     exit 0
+
+8. Full unit suite
+   Command:
+     rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk pnpm test
+   Result:
+     Test Files: 124 passed, 4 skipped
+     Tests: 1251 passed, 91 skipped (1342 total)
+
+9. Patch whitespace check
+   Command:
+     rtk proxy git diff --check
+   Result:
+     exit 0
+
+Acceptance checkpoints:
+  476947222
+  8e49d75c4
+  1c099566d
+  f3cb1cb9c
+  17e4d6da2
+  4002fc8a6
+  d3122a318
+  48bdf7bc2
+
+Independent conclusions:
+  Verifier: VERIFIED PASS
+  Reviewer final: PASS
+  All previously reported reviewer findings are closed.
+
+Residual risks:
+  - DNS rebinding remains unresolved because browser fetch does not expose a
+    reliable pre-request DNS resolution result to this implementation.
+  - The local pnpm store index is missing; license reproduction therefore uses
+    the deterministic fallback already exercised by the green gate.
+  - Static source/build scanning is not real-browser runtime network observation.
+  - GPL, third-party asset, and ClearTube / AdGuard trademark review remains a
+    pre-release legal and brand checkpoint.
+  - VERIFIED PASS means M2 is verified; it does not mean the product is ready
+    to publish.

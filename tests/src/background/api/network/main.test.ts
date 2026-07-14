@@ -22,16 +22,20 @@ import {
     describe,
     expect,
     it,
+    vi,
 } from 'vitest';
 
 import { network } from '../../../../../Extension/src/background/api/network';
-import { mockFilterPath } from '../../../../helpers';
+import { getFilterTextFixture } from '../../../../helpers';
 
 describe('network', () => {
     it('loads filters considering conditions', async () => {
-        // This mock needs to simulate external request in the filters downloader
-        const mockNetworkRequestPrefix = 'mock:/';
-        const filePath = `${mockNetworkRequestPrefix}${mockFilterPath}`;
+        const filePath = 'https://example.com/test-filter.txt';
+        vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(getFilterTextFixture(), {
+            status: 200,
+            headers: { 'Content-Type': 'text/plain' },
+        }));
+
         const { filter } = (await network.downloadFilterRulesBySubscriptionUrl(filePath))!;
         expect(filter).toHaveLength(2);
     });

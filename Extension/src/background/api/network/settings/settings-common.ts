@@ -30,15 +30,6 @@ import { UserAgent } from '../../../../common/user-agent';
  * NetworkSettings contains a bunch of url's which are using by extension.
  */
 export abstract class NetworkSettingsCommon {
-    // Base url of our backend server
-    readonly backendUrl = 'https://chrome.adtidy.org';
-
-    // Api key
-    readonly apiKey = '4DDBE80A3DA94D819A00523252FB6380';
-
-    // Browsing Security lookups. In case of Firefox lookups are disabled for HTTPS urls.
-    readonly safebrowsingLookupUrl = 'https://sb.adtidy.org/safebrowsing-lookup-short-hash.html';
-
     /**
      * Search for 'JS_RULES_EXECUTION' to find all parts of script execution
      * process in the extension.
@@ -157,17 +148,5 @@ export abstract class NetworkSettingsCommon {
     get filtersI18nMetadataUrl(): string {
         const params = BrowserUtils.getExtensionParams();
         return `${this.filtersUrl}/${REMOTE_I18N_METADATA_FILE_NAME}?${params.join('&')}`;
-    }
-
-    /**
-     * URL for collecting filter rules statistics.
-     * We do not collect it by default, unless user is willing to help.
-     * Filter rules stats are covered in our privacy policy and on also here:
-     * http://adguard.com/en/filter-rules-statistics.html.
-     *
-     * @returns Rule stats url.
-     */
-    get ruleStatsUrl(): string {
-        return `${this.backendUrl}/api/1.0/rulestats.html`;
     }
 }

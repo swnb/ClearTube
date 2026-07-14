@@ -100,64 +100,54 @@ describe('ConfigurationExportApi', () => {
         expect(params['filters']).toBeUndefined();
     });
 
-    it('encodes custom filters with title and URL', () => {
+    it('omits a custom filter with title and URL', () => {
         mockCustomFilterApiGetFiltersData.mockReturnValue([
             { title: 'My Filter', customUrl: 'https://example.com/filter.txt', enabled: true },
         ]);
         const params = exportApi.collectShareParams();
-        expect(params['custom_filters']).toBe(
-            'My%20Filter%20(url%3A%20https%3A%2F%2Fexample.com%2Ffilter.txt)',
-        );
+        expect(params['custom_filters']).toBeUndefined();
     });
 
-    it('encodes custom filter without title as (url: URL)', () => {
+    it('omits a custom filter without a title', () => {
         mockCustomFilterApiGetFiltersData.mockReturnValue([
             { title: '', customUrl: 'https://example.com/filter.txt', enabled: true },
         ]);
         const params = exportApi.collectShareParams();
-        expect(params['custom_filters']).toBe(
-            '(url%3A%20https%3A%2F%2Fexample.com%2Ffilter.txt)',
-        );
+        expect(params['custom_filters']).toBeUndefined();
     });
 
-    it('encodes custom filter without URL as just title', () => {
+    it('omits a local custom filter without a URL', () => {
         mockCustomFilterApiGetFiltersData.mockReturnValue([
             { title: 'My Local Filter', customUrl: '', enabled: true },
         ]);
         const params = exportApi.collectShareParams();
-        expect(params['custom_filters']).toBe('My%20Local%20Filter');
+        expect(params['custom_filters']).toBeUndefined();
     });
 
-    it('encodes comma in custom filter title as %2C', () => {
+    it('omits a custom filter containing punctuation', () => {
         mockCustomFilterApiGetFiltersData.mockReturnValue([
             { title: 'My Filter, v2', customUrl: 'https://example.com/f.txt', enabled: true },
         ]);
         const params = exportApi.collectShareParams();
-        expect(params['custom_filters']).toBe(
-            'My%20Filter%2C%20v2%20(url%3A%20https%3A%2F%2Fexample.com%2Ff.txt)',
-        );
+        expect(params['custom_filters']).toBeUndefined();
     });
 
-    it('joins multiple custom filters with comma separator', () => {
+    it('omits multiple custom filters', () => {
         mockCustomFilterApiGetFiltersData.mockReturnValue([
             { title: 'Filter A', customUrl: 'https://a.com/f.txt', enabled: true },
             { title: 'Filter B', customUrl: 'https://b.com/f.txt', enabled: true },
         ]);
         const params = exportApi.collectShareParams();
-        expect(params['custom_filters']).toBe(
-            'Filter%20A%20(url%3A%20https%3A%2F%2Fa.com%2Ff.txt),Filter%20B%20(url%3A%20https%3A%2F%2Fb.com%2Ff.txt)',
-        );
+        expect(params['custom_filters']).toBeUndefined();
     });
 
-    it('includes only enabled custom filters', () => {
+    it('omits enabled and disabled custom filters', () => {
         mockCustomFilterApiGetFiltersData.mockReturnValue([
             { title: 'Enabled', customUrl: 'https://a.com/f.txt', enabled: true },
             { title: 'Disabled', customUrl: 'https://b.com/f.txt', enabled: false },
         ]);
         const params = exportApi.collectShareParams();
-        expect(params['custom_filters']).toBe(
-            'Enabled%20(url%3A%20https%3A%2F%2Fa.com%2Ff.txt)',
-        );
+        expect(params['custom_filters']).toBeUndefined();
     });
 
     it('maps stealth settings correctly', () => {

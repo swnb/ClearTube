@@ -1,4 +1,23 @@
 #!/usr/bin/env node
+/**
+ * Copyright (c) 2015-2026 Adguard Software Ltd.
+ *
+ * @file
+ * This file is part of AdGuard Browser Extension (https://github.com/AdguardTeam/AdguardBrowserExtension).
+ *
+ * AdGuard Browser Extension is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * AdGuard Browser Extension is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with AdGuard Browser Extension. If not, see <http://www.gnu.org/licenses/>.
+ */
 
 import fs from 'node:fs';
 
@@ -258,7 +277,7 @@ const validateDocument = (document) => {
 
 const path = process.argv[2];
 if (!path) {
-    console.error('usage: validate-m2-network-endpoints.mjs <network-endpoints.json>');
+    process.stderr.write('usage: validate-m2-network-endpoints.mjs <network-endpoints.json>\n');
     process.exit(2);
 }
 
@@ -266,16 +285,16 @@ let document;
 try {
     document = JSON.parse(fs.readFileSync(path, 'utf8'));
 } catch (error) {
-    console.error(`cannot read endpoint policy ${path}: ${error.message}`);
+    process.stderr.write(`cannot read endpoint policy ${path}: ${error.message}\n`);
     process.exit(1);
 }
 
 validateDocument(document);
 if (errors.length > 0) {
     for (const error of errors) {
-        console.error(`endpoint policy error: ${error}`);
+        process.stderr.write(`endpoint policy error: ${error}\n`);
     }
     process.exit(1);
 }
 
-console.log(`endpoint policy valid: ${path}`);
+process.stdout.write(`endpoint policy valid: ${path}\n`);

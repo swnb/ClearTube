@@ -28,12 +28,7 @@ import { getRunInfo } from '../../utils/run-info';
 import { Version } from '../../utils/version';
 import { ContentScriptInjector } from '../../content-script-injector';
 
-import {
-    type ManualUpdateMetadata,
-    ManualUpdateMetadataValidator,
-    UpdateCheckStatus,
-} from './types';
-import { BackendUpdateChecker } from './backend-update-checker-mv3';
+import { type ManualUpdateMetadata, ManualUpdateMetadataValidator } from './types';
 import { type AutoUpdateStateManager } from './auto-update-state-manager-mv3';
 import { AutoUpdateStateField } from './types';
 
@@ -41,8 +36,7 @@ import { AutoUpdateStateField } from './types';
  * Handles manual extension update workflow initiated by user.
  *
  * Responsibilities:
- * - Check for updates via AdGuard Backend API.
- * - Verify update availability before requesting Chrome download.
+ * - Check for updates through the browser's native update API.
  * - Apply manual updates with proper state management.
  * - Store and retrieve manual update data across reloads.
  * - Handle post-update page navigation.
@@ -138,10 +132,9 @@ export class ManualUpdateHandler {
      *
      * Flow:
      * 1. Sets isManualCheck flag.
-     * 2. Checks AdGuard Backend API for update availability.
-     * 3. If update confirmed, calls chrome.runtime.requestUpdateCheck().
-     * 4. Waits for Chrome to download update.
-     * 5. Fires callbacks for FSM coordination.
+     * 2. Calls chrome.runtime.requestUpdateCheck().
+     * 3. Waits for Chrome to download update when it reports availability.
+     * 4. Fires callbacks for FSM coordination.
      */
     public async check(): Promise<void> {
         // Mark this as manual check
@@ -160,18 +153,7 @@ export class ManualUpdateHandler {
 
         this.onUpdateCheckStart();
 
-        // Before requesting update check, call the AdGuard Backend API
-        // to check if a newer version is available. This avoids unnecessary
-        // requestUpdateCheck calls since it is rate-limited by Chrome.
-        const backendResult = await BackendUpdateChecker.checkUpdate();
-        const isUpdateAvailable = backendResult.status === UpdateCheckStatus.UpdateAvailable;
-
-        // If backend confirms an update, request Chrome to download it
-        // and wait for onUpdateAvailable event.
-        let shouldWaitForUpdateEvent = false;
-        if (isUpdateAvailable) {
-            shouldWaitForUpdateEvent = await ManualUpdateHandler.requestUpdateCheck();
-        }
+        const shouldWaitForUpdateEvent = await ManualUpdateHandler.requestUpdateCheck();
 
         // Wait for more smooth user experience
         // NOTE: it has to be done here and not in the UI components
@@ -180,7 +162,7 @@ export class ManualUpdateHandler {
 
         // Here we should wait for onUpdateAvailable event from Chrome when
         // browser will download the update in background.
-        if (isUpdateAvailable && shouldWaitForUpdateEvent) {
+        if (shouldWaitForUpdateEvent) {
             // Do nothing, just wait for onUpdateAvailable event from Chrome.
             return;
         }
@@ -222,16 +204,6 @@ export class ManualUpdateHandler {
 
         // Save state to storage for persistence across SW restarts
         this.stateManager.save();
-
-        // Fire-and-forget backend call for analytics/logging only.
-        // The result does NOT gate the update — manual updates always proceed.
-        BackendUpdateChecker.checkUpdate()
-            .then((result) => {
-                logger.debug(`[ext.ManualUpdateHandler.onUpdateAvailable]: Post-download backend check result: ${result.status}`);
-            })
-            .catch((error) => {
-                logger.debug('[ext.ManualUpdateHandler.onUpdateAvailable]: Post-download backend check failed:', error);
-            });
 
         logger.trace('[ext.ManualUpdateHandler.onUpdateAvailable]: Update available after manual check - update icon will be shown immediately.');
 

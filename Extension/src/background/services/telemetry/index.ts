@@ -18,12 +18,9 @@
  * along with AdGuard Browser Extension. If not, see <http://www.gnu.org/licenses/>.
  */
 export { Telemetry } from './Telemetry';
-export { SyntheticIdGenerator } from './SyntheticIdGenerator';
 export { TelemetryEventName, TelemetryScreenName, TelemetryTheme as Theme } from '../../../common/telemetry';
 export type { TelemetryApiEventData } from './types';
-export { TelemetryDataCollector } from './TelemetryDataCollector';
 export { TelemetryPageTracker } from './TelemetryPageTracker';
-export { ABTestManager } from './abtest';
 export type {
     ExperimentSlot,
     SessionStartRequest,

@@ -20,7 +20,7 @@
 import { type SettingsConfig } from 'tswebextension';
 
 import { logger } from '../../../common/logger';
-import { defaultSettings } from '../../../common/settings';
+import { applyPrivacySettings, defaultSettings } from '../../../common/settings';
 import {
     type AllowlistConfig,
     AllowlistOption,
@@ -103,15 +103,27 @@ export class SettingsApiCommon {
         try {
             const data = await browserStorage.get(ADGUARD_SETTINGS_KEY);
             const settings = settingsValidator.parse(data);
-            settingsStorage.setCache(settings);
+            await SettingsApiCommon.persistPrivacySettings(settings);
         } catch (e) {
             logger.error('[ext.SettingsApiCommon.init]: cannot init settings from storage:', getZodErrorMessage(e));
             logger.info('[ext.SettingsApiCommon.init]: reverting settings to default values');
-            const settings = { ...defaultSettings };
-
-            // Update settings in the cache and in the storage
-            settingsStorage.setData(settings);
+            await SettingsApiCommon.persistPrivacySettings(defaultSettings);
         }
+    }
+
+    /**
+     * Applies the fork privacy policy to cache and durable storage atomically
+     * from the caller's point of view.
+     *
+     * @param settings Settings to sanitize and persist.
+     *
+     * @returns The sanitized settings object.
+     */
+    private static async persistPrivacySettings(settings: Settings): Promise<Settings> {
+        const privacySafeSettings = applyPrivacySettings(settings);
+        settingsStorage.setCache(privacySafeSettings);
+        await browserStorage.set(ADGUARD_SETTINGS_KEY, privacySafeSettings);
+        return privacySafeSettings;
     }
 
     /**
@@ -121,14 +133,18 @@ export class SettingsApiCommon {
      * @param value Settings option value.
      */
     public static async setSetting<T extends SettingOption>(key: T, value: Settings[T]): Promise<void> {
-        settingsStorage.set(key, value);
+        const settings = await SettingsApiCommon.persistPrivacySettings({
+            ...settingsStorage.getData(),
+            [key]: value,
+        });
+        const persistedValue = settings[key];
 
-        await settingsEvents.publishEvent(key, value);
+        await settingsEvents.publishEvent(key, persistedValue);
 
         // legacy event mediator for frontend
         notifier.notifyListeners(NotifierType.SettingUpdated, {
             propertyName: key,
-            propertyValue: value,
+            propertyValue: persistedValue,
         });
     }
 
@@ -198,7 +214,7 @@ export class SettingsApiCommon {
         await UserRulesApi.setUserRules('');
 
         // Set settings store to defaults
-        settingsStorage.setData({
+        await SettingsApiCommon.persistPrivacySettings({
             ...defaultSettings,
         });
 
@@ -263,6 +279,10 @@ export class SettingsApiCommon {
 
             await this.importGeneralSettings(validConfig[RootOption.GeneralSettings]);
             await this.importFilters(validConfig[RootOption.Filters]);
+
+            // Imports may contain legacy opt-ins. Persist the policy only after
+            // all import-specific setters have finished mutating the cache.
+            await SettingsApiCommon.persistPrivacySettings(settingsStorage.getData());
 
             return true;
         } catch (e) {

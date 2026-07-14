@@ -2,3 +2,4 @@ Extension/filters
 Extension/pages/blocking/*/imported-script.js
 Extension/web-accessible-resources
 vendor/
+scripts/acceptance/fixtures/m2-runtime-invalid-source/remote-worker.mjs

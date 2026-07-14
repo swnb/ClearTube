@@ -23,7 +23,6 @@ import browser from 'webextension-polyfill';
 import { AntiBannerFiltersId } from '../../../../common/constants';
 import { SettingOption } from '../../../schema';
 import { settingsStorage, filterStateStorage } from '../../../storages';
-import { CustomFilterApi, type CustomFilterDTO } from '../../filters/custom';
 
 /**
  * URL parameter names for the v3 share/export schema.
@@ -34,7 +33,6 @@ const V3_EXPORT_PARAMS = {
     PRODUCT_VERSION: 'product_version',
     MANIFEST_VERSION: 'manifest_version',
     FILTERS: 'filters',
-    CUSTOM_FILTERS: 'custom_filters',
     BROWSING_SECURITY_ENABLED: 'browsing_security.enabled',
     STEALTH_ENABLED: 'stealth.enabled',
     STEALTH_HIDE_SEARCH_QUERIES: 'stealth.hide_search_queries',
@@ -87,12 +85,6 @@ export class ConfigurationExportApi {
         const enabledFilters = filterStateStorage.getEnabledFilters();
         if (enabledFilters.length > 0) {
             params[V3_EXPORT_PARAMS.FILTERS] = enabledFilters.join('.');
-        }
-
-        // Custom filters.
-        const customFiltersParam = ConfigurationExportApi.encodeCustomFilters();
-        if (customFiltersParam) {
-            params[V3_EXPORT_PARAMS.CUSTOM_FILTERS] = customFiltersParam;
         }
 
         this.collectStealthParams(params);
@@ -177,59 +169,6 @@ export class ConfigurationExportApi {
             const time = settingsStorage.get(SettingOption.SelfDestructFirstPartyCookiesTime);
             params[V3_EXPORT_PARAMS.STEALTH_FIRST_PARTY_COOKIES] = String(time);
         }
-    }
-
-    /**
-     * Encodes all enabled custom filters into a single comma-separated string.
-     * Each entry follows the format: `Title (url: URL)`, `(url: URL)`,
-     * or just `Title`.
-     *
-     * Commas and other special characters within individual entries are
-     * percent-encoded so that commas between entries serve as array separators.
-     *
-     * @returns Encoded custom filters string, or empty string if none.
-     */
-    private static encodeCustomFilters(): string {
-        const filters = CustomFilterApi.getFiltersData();
-        const enabledFilters = filters.filter((f) => f.enabled);
-
-        if (enabledFilters.length === 0) {
-            return '';
-        }
-
-        const entries = enabledFilters.map(ConfigurationExportApi.encodeCustomFilterEntry);
-
-        return entries.join(',');
-    }
-
-    /**
-     * Encodes a single custom filter into a percent-encoded string.
-     *
-     * The format is `Title (url: URL)`, `(url: URL)`, or just `Title`.
-     * Commas and other special characters are percent-encoded so that
-     * the comma between entries serves as the array separator.
-     *
-     * @param filter Custom filter data.
-     *
-     * @returns Percent-encoded entry string.
-     */
-    private static encodeCustomFilterEntry(
-        filter: Pick<CustomFilterDTO, 'title' | 'customUrl'>,
-    ): string {
-        const title = filter.title || '';
-        const url = filter.customUrl || '';
-
-        let entry: string;
-
-        if (title && url) {
-            entry = `${title} (url: ${url})`;
-        } else if (url) {
-            entry = `(url: ${url})`;
-        } else {
-            entry = title;
-        }
-
-        return encodeURIComponent(entry);
     }
 
     /**

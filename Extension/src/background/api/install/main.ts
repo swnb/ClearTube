@@ -17,12 +17,9 @@
  * You should have received a copy of the GNU General Public License
  * along with AdGuard Browser Extension. If not, see <http://www.gnu.org/licenses/>.
  */
-import { nanoid } from 'nanoid';
-
 import {
     ADGUARD_SETTINGS_KEY,
     APP_VERSION_KEY,
-    CLIENT_ID_KEY,
     SCHEMA_VERSION_KEY,
 } from '../../../common/constants';
 import { defaultSettings } from '../../../common/settings';
@@ -31,19 +28,9 @@ import { type RunInfo } from '../../utils';
 
 /**
  * The Install API should set the base version of the schema and application,
- * generate a client ID and set default values if the extension has been installed.
+ * and set default values if the extension has been installed.
  */
 export class InstallApi {
-    /**
-     * Generate client id.
-     *
-     * @returns Client id string.
-     */
-    public static genClientId(): string {
-        const suffix = (Date.now()) % 1e8;
-        return nanoid(8) + suffix;
-    }
-
     /**
      * Initializes app install.
      *
@@ -51,9 +38,6 @@ export class InstallApi {
      * @param runInfo.currentSchemaVersion Current data schema version.
      */
     public static async install({ currentSchemaVersion }: RunInfo): Promise<void> {
-        const clientId = InstallApi.genClientId();
-        await browserStorage.set(CLIENT_ID_KEY, clientId);
-
         await browserStorage.set(SCHEMA_VERSION_KEY, currentSchemaVersion);
 
         await browserStorage.set(ADGUARD_SETTINGS_KEY, defaultSettings);

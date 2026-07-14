@@ -22,11 +22,11 @@
  * IMPORTANT: do not change the values as tds is already configured for that specific strings.
  */
 export const enum ForwardAction {
-    UninstallExtension = 'adguard_uninstal_ext',
+    UninstallExtension = 'uninstall',
     // used for thank you page
-    ThankYou = 'thank_you_page',
+    ThankYou = 'welcome',
     // used for thank you page for MV3
-    ThankYouMv3 = 'thank_you_page_mv3',
+    ThankYouMv3 = 'welcome_mv3',
     // used for "More information" on the page blocked by Safebrowsing
     SiteReport = 'site_report_page',
     // used for "Report an issue" in popup or context menu on the page
@@ -121,7 +121,10 @@ export type ForwardParams = {
  * Class for creating forward links
  */
 export class Forward {
-    static url = 'https://link.adtidy.org/forward.html';
+    // Vendor forwarding is disabled for M2. Keeping a non-network URL preserves
+    // the synchronous serialization contract until product-owned destinations
+    // are approved for individual actions.
+    static url = 'about:blank';
 
     static defaultParams = {
         app: ForwardApp.BrowserExtension,

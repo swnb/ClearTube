@@ -40,11 +40,7 @@ export const IMPORT_CONFIGURATION_OUTPUT = 'pages/import-configuration';
  * Used both in the manifest `content_scripts` matches and in the programmatic
  * content-script injector so the two stay in sync.
  */
-export const IMPORT_CONFIGURATION_HOSTNAMES = [
-    'reports.adguard.com',
-    'reports.adguard.info',
-    'reports.adguard.app',
-];
+export const IMPORT_CONFIGURATION_HOSTNAMES: string[] = [];
 
 export const CONTENT_SCRIPT_START_OUTPUT = 'pages/content-script-start';
 export const CONTENT_SCRIPT_END_OUTPUT = 'pages/content-script-end';

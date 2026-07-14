@@ -19,7 +19,6 @@
  */
 import { type DownloadResult } from '@adguard/filters-downloader/browser';
 
-import { createPromiseWithTimeout } from '../../../utils/timeouts';
 import { network } from '../../network';
 
 const emptyDownloadResult: DownloadResult = {
@@ -52,11 +51,11 @@ export class CustomFilterLoader {
         rawFilter?: string,
         force?: boolean,
     ): Promise<DownloadResult> {
-        return createPromiseWithTimeout(
-            network.downloadFilterRulesBySubscriptionUrl(url, rawFilter, force)
-                .then((val) => val || emptyDownloadResult),
+        return network.downloadFilterRulesBySubscriptionUrl(
+            url,
+            rawFilter,
+            force,
             CustomFilterLoader.DOWNLOAD_LIMIT_MS,
-            'Fetch timeout is over',
-        );
+        ).then((val) => val || emptyDownloadResult);
     }
 }

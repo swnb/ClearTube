@@ -254,15 +254,15 @@ describe('Report URL v4 migration — getIssueReportUrl()', () => {
     });
 
     describe('browsing security params', () => {
-        it('includes browsing_security.enabled=1 when safe browsing is enabled (MV2)', async () => {
+        it('keeps browsing_security.enabled=0 after an enable attempt (MV2)', async () => {
             await SettingsApi.setSetting(SettingOption.DisableSafebrowsing, false);
 
             const url = await pagesApi.getIssueReportUrl(WEBSITE_URL, ForwardFrom.Popup);
             const params = getReportParams(url);
 
-            // MV2 includes browsing_security.enabled; MV3 omits it
+            // MV2 includes the forced-off value; MV3 omits the parameter.
             if (!__IS_MV3__) {
-                expect(params.get('browsing_security.enabled')).toBe('1');
+                expect(params.get('browsing_security.enabled')).toBe('0');
             }
         });
 
@@ -321,11 +321,11 @@ describe('Report URL v4 migration — getIssueReportUrl()', () => {
         });
     });
 
-    describe('TDS redirect flow is preserved', () => {
-        it('generates a link.adtidy.org/forward.html URL', async () => {
+    describe('vendor redirect flow is disabled', () => {
+        it('generates a non-network about:blank URL', async () => {
             const url = await pagesApi.getIssueReportUrl(WEBSITE_URL, ForwardFrom.Popup);
 
-            expect(url).toContain('link.adtidy.org/forward.html');
+            expect(url).toMatch(/^about:blank/);
         });
 
         it('includes app=browser_extension and from params', async () => {

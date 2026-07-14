@@ -20,7 +20,6 @@
 
 import browser from 'webextension-polyfill';
 
-import { SafebrowsingService } from '../services/safebrowsing';
 import { localeDetect } from '../services/locale-detect-mv2';
 import { FiltersApi } from '../api';
 
@@ -83,15 +82,6 @@ export class App extends AppCommon {
     protected static override async manifestSpecificInit(): Promise<void> {
         // Initializes language detector for auto-enabling relevant filters
         localeDetect.init();
-
-        /**
-         * Initializes Safebrowsing module
-         * - Initializes persisted lru cache for hashes
-         * - Adds listener for filtering web requests
-         * - Adds listener for safebrowsing settings option switcher
-         * - Adds listener for "add trusted domain" message.
-         */
-        await SafebrowsingService.init();
     }
 
     /**

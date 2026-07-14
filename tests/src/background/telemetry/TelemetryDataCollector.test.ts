@@ -25,11 +25,9 @@ import {
     vi,
 } from 'vitest';
 
-import {
-    TelemetryDataCollector,
-    Theme,
-    SyntheticIdGenerator,
-} from '../../../../Extension/src/background/services';
+import { Theme } from '../../../../Extension/src/background/services';
+import { TelemetryDataCollector } from '../../../../Extension/src/background/services/telemetry/TelemetryDataCollector';
+import { SyntheticIdGenerator } from '../../../../Extension/src/background/services/telemetry/SyntheticIdGenerator';
 import { TelemetryFilterUpdateIntervalMode } from '../../../../Extension/src/common/telemetry';
 import { DEFAULT_FILTERS_UPDATE_PERIOD } from '../../../../Extension/src/common/settings';
 import { UserAgent } from '../../../../Extension/src/common/user-agent';

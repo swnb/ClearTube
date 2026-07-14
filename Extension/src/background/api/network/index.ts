@@ -24,7 +24,5 @@ export {
 export {
     type ExtensionXMLHttpRequest,
     type ResponseLikeXMLHttpRequest,
-    type FilterHitStats,
-    type FiltersHitStats,
 } from './network/network-common';
 export { NetworkSettings } from 'network-api-settings';

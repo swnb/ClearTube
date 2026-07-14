@@ -19,4 +19,3 @@
  */
 export { UiService, type PageInitAppData, type BlockingPageInitAppData } from './main';
 export { PopupService, type GetTabInfoForPopupResponse } from './popup';
-export { PromoNotificationService } from './promo-notification';

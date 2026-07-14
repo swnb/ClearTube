@@ -27,7 +27,17 @@ import { isObject, trimEnd } from 'lodash-es';
 import { FilterList } from '@adguard/tsurlfilter';
 
 import { pageStatsValidator } from '../../../Extension/src/background/schema/page-stats';
+import { SettingOption } from '../../../Extension/src/background/schema';
 import { FilterListPreprocessor } from '../../../Extension/src/background/api/update/assets/preprocessor/preprocessor';
+import {
+    CLIENT_ID_KEY,
+    HIT_STATISTIC_KEY,
+    LAST_NOTIFICATION_TIME_KEY,
+    SB_LRU_CACHE_KEY,
+    SB_SUSPENDED_CACHE_KEY,
+    TELEMETRY_SYNTHETIC_ID_KEY,
+    VIEWED_NOTIFICATIONS_KEY,
+} from '../../../Extension/src/common/constants';
 
 const RAW_FILTER_KEY_PREFIX = 'raw_filterrules_';
 const FILTER_KEY_PREFIX = 'filterrules_';
@@ -850,6 +860,34 @@ export const getStorageFixturesV14 = (expires: number): StorageData[] => {
 
         settings['schema-version'] = 14;
 
+        return settings;
+    });
+};
+
+export const getStorageFixturesV15 = (expires: number): StorageData[] => {
+    const storageSettingsFixturesV14 = getStorageFixturesV14(expires);
+
+    return storageSettingsFixturesV14.map((settings) => {
+        const adgSettings = settings['adguard-settings'] as Record<string, unknown>;
+
+        adgSettings[SettingOption.AllowAnonymizedUsageData] = false;
+        adgSettings[SettingOption.DisableSafebrowsing] = true;
+        adgSettings[SettingOption.DisableCollectHits] = true;
+        adgSettings[SettingOption.DisableShowAdguardPromoInfo] = true;
+        adgSettings[SettingOption.DisableShowAppUpdatedNotification] = true;
+
+        [
+            CLIENT_ID_KEY,
+            TELEMETRY_SYNTHETIC_ID_KEY,
+            'ab_test_manager.variants',
+            HIT_STATISTIC_KEY,
+            SB_LRU_CACHE_KEY,
+            SB_SUSPENDED_CACHE_KEY,
+            VIEWED_NOTIFICATIONS_KEY,
+            LAST_NOTIFICATION_TIME_KEY,
+        ].forEach((key) => delete settings[key]);
+
+        settings['schema-version'] = 15;
         return settings;
     });
 };

@@ -39,8 +39,6 @@ export {
     network,
     type ExtensionXMLHttpRequest,
     type ResponseLikeXMLHttpRequest,
-    type FilterHitStats,
-    type FiltersHitStats,
     NetworkSettings,
 } from './network';
 export {

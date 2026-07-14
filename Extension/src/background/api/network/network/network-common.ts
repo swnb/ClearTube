@@ -19,6 +19,8 @@
  */
 import browser from 'webextension-polyfill';
 import { NetworkSettings } from 'network-api-settings';
+import Base64 from 'crypto-js/enc-base64';
+import MD5 from 'crypto-js/md5';
 
 import {
     FiltersDownloader,
@@ -28,7 +30,7 @@ import {
 
 import { type FilterUpdateOptions } from '../../filters/update';
 import { LOCAL_I18N_METADATA_FILE_NAME } from '../../../../../../constants';
-import { logger } from '../../../../common/logger';
+import { NEWLINE_CHAR_REGEX } from '../../../../common/constants';
 import { UserAgent } from '../../../../common/user-agent';
 import {
     type Metadata,
@@ -45,39 +47,6 @@ export type ResponseLikeXMLHttpRequest = Pick<
     ExtensionXMLHttpRequest,
     'status' | 'statusText' | 'responseText' | 'mozBackgroundRequest'
 >;
-
-/**
- * Hit statistics for a single filter.
- * - Keys are rule texts (strings).
- * - Values are the number of times the rule was applied.
- *
- * @example
- * ```
- * {
- *   "||example.com": 3
- * }
- * ```
- */
-export type FilterHitStats = {
-    [ruleText: string]: number;
-};
-
-/**
- * Hit statistics for multiple filters.
- * - Keys are filter IDs.
- * - Values are the hit statistics for each filter.
- */
-export type FiltersHitStats = {
-    [filterId: number]: FilterHitStats;
-};
-
-/**
- * Aggregated hit statistics for all filters.
- * - Contains a `filters` object, where keys are filter IDs and values are hit statistics for each filter.
- */
-type HitStats = {
-    filters: FiltersHitStats;
-};
 
 /**
  * Options for downloading filter rules.
@@ -108,6 +77,15 @@ export interface DownloadFilterRulesOptions {
  * http://adguard.com/en/privacy.html#browsers.
  */
 export abstract class NetworkCommon {
+    /** Maximum accepted size for an explicit custom subscription. */
+    private static readonly MAX_CUSTOM_SUBSCRIPTION_BYTES = 20 * 1024 * 1024;
+
+    /** Downloader-compatible checksum header syntax. */
+    private static readonly CHECKSUM_PATTERN = /^\s*!\s*checksum[\s-:]+([\w+/=]+).*[\r\n]+/i;
+
+    /** Downloader-compatible prefix length inspected for a checksum header. */
+    private static readonly CHECKSUM_SEARCH_LIMIT = 200;
+
     protected settings = new NetworkSettings();
 
     /**
@@ -153,36 +131,82 @@ export abstract class NetworkCommon {
      * @param url Subscription url.
      * @param rawFilter Raw filter rules.
      * @param force Boolean flag to download filter fully or by patches.
+     * @param timeoutMs Optional request timeout in milliseconds.
      *
      * @returns Downloaded filter rules.
      */
     public async downloadFilterRulesBySubscriptionUrl(
         url: string,
+        // Custom subscriptions are always fetched in full. This keeps their
+        // redirect and response validation independent from built-in patches.
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         rawFilter?: string,
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         force?: boolean,
+        timeoutMs?: number,
     ): Promise<DownloadResult | undefined> {
-        if (url in this.loadingSubscriptions) {
+        const subscriptionUrl = NetworkCommon.validateCustomSubscriptionUrl(url);
+        const subscriptionKey = subscriptionUrl.toString();
+
+        if (subscriptionKey in this.loadingSubscriptions) {
             return;
         }
 
-        this.loadingSubscriptions[url] = true;
+        this.loadingSubscriptions[subscriptionKey] = true;
+        const abortController = new AbortController();
+        let timeoutId: ReturnType<typeof setTimeout> | undefined;
+        let timeoutPromise: Promise<never> | undefined;
 
         try {
-            // TODO: runtime validation
-            const downloadData = await FiltersDownloader.downloadWithRaw(
-                url,
-                {
-                    definedExpressions: this.filterCompilerConditionsConstants,
-                    force,
-                    rawFilter,
-                    verbose: logger.isVerbose(),
-                    validateChecksum: true,
-                    // use false because we know that custom filters might not have checksums
-                    validateChecksumStrict: false,
-                },
-            );
+            const fetchPromise = fetch(subscriptionKey, {
+                method: 'GET',
+                redirect: 'error',
+                signal: abortController.signal,
+            });
+            if (timeoutMs !== undefined) {
+                timeoutPromise = new Promise<never>((resolve, reject) => {
+                    timeoutId = globalThis.setTimeout(() => {
+                        // Settle the timeout branch before aborting. Fetch and
+                        // stream abort handlers may reject synchronously, but
+                        // callers must always observe the timeout contract.
+                        reject(new Error('Fetch timeout is over'));
+                        abortController.abort();
+                    }, timeoutMs);
+                });
+            }
 
-            delete this.loadingSubscriptions[url];
+            const response = timeoutPromise === undefined
+                ? await fetchPromise
+                : await Promise.race([
+                    fetchPromise,
+                    timeoutPromise,
+                ]);
+            NetworkCommon.validateCustomSubscriptionResponse(subscriptionUrl, response);
+
+            const responseTextPromise = NetworkCommon.readCustomSubscriptionBody(response, abortController);
+            const responseText = timeoutPromise === undefined
+                ? await responseTextPromise
+                : await Promise.race([
+                    responseTextPromise,
+                    timeoutPromise,
+                ]);
+            NetworkCommon.validateCustomSubscriptionContent(responseText);
+            NetworkCommon.validateCustomSubscriptionChecksum(responseText);
+
+            const lastModified = response.headers.get('Last-Modified') ?? undefined;
+            const rawRules = responseText.split(NEWLINE_CHAR_REGEX);
+
+            const downloadData: DownloadResult = {
+                // Active includes were rejected above, so condition resolution
+                // preserves the previous custom-filter semantics without
+                // opening an unvalidated secondary network request.
+                filter: FiltersDownloader.resolveConditions(
+                    rawRules,
+                    this.filterCompilerConditionsConstants,
+                ).filter((rule) => rule.trim().length > 0),
+                rawFilter: responseText,
+                headers: lastModified ? { lastModified } : undefined,
+            };
 
             // Get the first rule to check if it is an adblock agent (like [Adblock Plus 2.0]). If so, ignore it.
             const firstRule = downloadData.filter[0]?.trim();
@@ -193,12 +217,294 @@ export abstract class NetworkCommon {
 
             return downloadData;
         } catch (e: unknown) {
-            delete this.loadingSubscriptions[url];
+            abortController.abort();
             const message = e instanceof Error
                 ? e.message
                 : 'Unknown error while filter downloading by subscription url';
 
             throw new Error(message, { cause: e });
+        } finally {
+            if (timeoutId !== undefined) {
+                globalThis.clearTimeout(timeoutId);
+            }
+            delete this.loadingSubscriptions[subscriptionKey];
+        }
+    }
+
+    /**
+     * Reads a custom subscription while enforcing the byte limit before EOF.
+     * `Content-Length` is not trusted as the sole size signal because it can be
+     * absent or incorrect. Cancelling the reader and aborting fetch prevents an
+     * oversized response from continuing in the network stack.
+     *
+     * @param response Validated subscription response.
+     * @param abortController Controller for the underlying fetch.
+     *
+     * @returns Decoded response body.
+     *
+     * @throws Error if the streamed body exceeds the 20 MiB limit.
+     */
+    private static async readCustomSubscriptionBody(
+        response: Response,
+        abortController: AbortController,
+    ): Promise<string> {
+        const body = response.body as ReadableStream<Uint8Array> | null | undefined;
+        if (body === null) {
+            abortController.abort();
+            throw new Error('Custom subscription response does not expose a readable body');
+        }
+        if (body === undefined) {
+            // Existing Response-like adapters may omit the body property. A
+            // standards-compliant Fetch Response always exposes it, so real
+            // network responses never use this whole-text compatibility path.
+            const responseText = await response.text();
+            if (new TextEncoder().encode(responseText).byteLength
+                > NetworkCommon.MAX_CUSTOM_SUBSCRIPTION_BYTES) {
+                abortController.abort();
+                throw new Error('Custom subscription exceeds the 20 MiB limit');
+            }
+            return responseText;
+        }
+
+        // Do not use instanceof here: jsdom, undici, and extension globals can
+        // provide standards-compliant streams from different JavaScript realms.
+        const getReader = (body as { getReader?: () => ReadableStreamDefaultReader<Uint8Array> }).getReader;
+        if (typeof getReader !== 'function') {
+            abortController.abort();
+            throw new Error('Custom subscription response body is not a readable byte stream');
+        }
+
+        const decoder = new TextDecoder();
+        const decodedChunks: string[] = [];
+        let bytesRead = 0;
+        let cancelAttempted = false;
+        let streamDone = false;
+
+        const reader = getReader.call(body);
+        try {
+            do {
+                // Reading one chunk at a time preserves backpressure, so an
+                // oversized producer can be cancelled before it reaches EOF.
+                // eslint-disable-next-line no-await-in-loop
+                const { done, value } = await reader.read();
+                if (done) {
+                    streamDone = true;
+                    break;
+                }
+
+                const chunkByteLength = value.byteLength;
+                if (typeof chunkByteLength !== 'number'
+                    || !Number.isSafeInteger(chunkByteLength)
+                    || chunkByteLength < 0) {
+                    throw new Error('Custom subscription response contained an invalid byte-stream chunk');
+                }
+                bytesRead += chunkByteLength;
+                if (bytesRead > NetworkCommon.MAX_CUSTOM_SUBSCRIPTION_BYTES) {
+                    const limitError = new Error('Custom subscription exceeds the 20 MiB limit');
+                    cancelAttempted = true;
+                    try {
+                        // eslint-disable-next-line no-await-in-loop
+                        await reader.cancel(limitError.message);
+                    } catch (cancelError) {
+                        throw new Error(limitError.message, { cause: cancelError });
+                    } finally {
+                        abortController.abort();
+                    }
+                    throw limitError;
+                }
+                decodedChunks.push(decoder.decode(value, { stream: true }));
+            } while (!streamDone);
+            decodedChunks.push(decoder.decode());
+            return decodedChunks.join('');
+        } catch (error) {
+            if (!cancelAttempted) {
+                cancelAttempted = true;
+                try {
+                    await reader.cancel(error);
+                } catch {
+                    // Preserve the read/validation error; abort below is the
+                    // authoritative cleanup when stream cancellation fails.
+                }
+            }
+            abortController.abort();
+            throw error;
+        } finally {
+            try {
+                reader.releaseLock();
+            } catch {
+                // A foreign-realm reader may throw while releasing an errored
+                // lock. The request has already been aborted in that path.
+                abortController.abort();
+            }
+        }
+    }
+
+    /**
+     * Validates a user-provided subscription URL before network access.
+     * Domain names are allowed because browser fetch does not expose DNS
+     * resolution; DNS rebinding therefore remains a documented residual risk.
+     *
+     * @param rawUrl User-provided subscription URL.
+     *
+     * @returns Parsed safe URL.
+     *
+     * @throws Error if the URL violates the custom subscription policy.
+     */
+    private static validateCustomSubscriptionUrl(rawUrl: string): URL {
+        const url = new URL(rawUrl);
+        if (url.protocol !== 'https:') {
+            throw new Error('Custom subscriptions must use HTTPS');
+        }
+        if (url.username || url.password) {
+            throw new Error('Custom subscription URLs must not contain credentials');
+        }
+        if (NetworkCommon.isUnsafeIpLiteral(url.hostname)) {
+            throw new Error('Custom subscription URLs must not target local, private, or reserved IP addresses');
+        }
+        return url;
+    }
+
+    /**
+     * Checks whether an IP-literal hostname belongs to a non-public range.
+     * Public DNS names are intentionally not classified here because the
+     * extension cannot observe their resolved addresses before browser fetch.
+     *
+     * @param hostname URL hostname, with or without IPv6 brackets.
+     *
+     * @returns True for local, private, reserved, multicast or documentation literals.
+     */
+    private static isUnsafeIpLiteral(hostname: string): boolean {
+        const host = hostname.replace(/^\[|\]$/g, '').toLowerCase();
+        const ipv4Parts = host.split('.');
+        if (ipv4Parts.length === 4 && ipv4Parts.every((part) => /^\d{1,3}$/.test(part))) {
+            const octets = ipv4Parts.map(Number);
+            if (octets.some((octet) => octet > 255)) {
+                return true;
+            }
+            const [first, second, third] = octets;
+            return first === 0
+                || first === 10
+                || first === 127
+                || (first === 100 && second! >= 64 && second! <= 127)
+                || (first === 169 && second === 254)
+                || (first === 172 && second! >= 16 && second! <= 31)
+                || (first === 192 && second === 168)
+                || (first === 192 && second === 0 && third === 0)
+                || (first === 192 && second === 0 && third === 2)
+                || (first === 198 && (second === 18 || second === 19))
+                || (first === 198 && second === 51 && third === 100)
+                || (first === 203 && second === 0 && third === 113)
+                || first! >= 224;
+        }
+
+        if (!host.includes(':')) {
+            return false;
+        }
+
+        if (host.startsWith('::ffff:')) {
+            return NetworkCommon.isUnsafeIpLiteral(host.slice('::ffff:'.length));
+        }
+
+        return host === '::'
+            || host === '::1'
+            || host.startsWith('fc')
+            || host.startsWith('fd')
+            || /^fe[89ab]/.test(host)
+            || host.startsWith('ff')
+            || host.startsWith('2001:db8:');
+    }
+
+    /**
+     * Validates redirect, status, and MIME policy before reading a response.
+     *
+     * @param requestedUrl Original validated request URL.
+     * @param response Fetch response.
+     *
+     * @throws Error if the response status, redirect, type, or declared size is unsafe.
+     */
+    private static validateCustomSubscriptionResponse(requestedUrl: URL, response: Response): void {
+        if (!response.ok) {
+            throw new Error(`Custom subscription returned HTTP ${response.status}`);
+        }
+
+        const responseUrl = NetworkCommon.validateCustomSubscriptionUrl(response.url || requestedUrl.toString());
+        if (response.redirected || responseUrl.toString() !== requestedUrl.toString()) {
+            throw new Error('Custom subscription redirects are not allowed');
+        }
+
+        const contentType = response.headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase();
+        if (contentType !== 'text/plain' && contentType !== 'text/x-adblock') {
+            throw new Error(`Unsupported custom subscription content type: ${contentType || 'missing'}`);
+        }
+
+        const contentLength = Number(response.headers.get('Content-Length'));
+        if (Number.isFinite(contentLength) && contentLength > NetworkCommon.MAX_CUSTOM_SUBSCRIPTION_BYTES) {
+            throw new Error('Custom subscription exceeds the 20 MiB limit');
+        }
+    }
+
+    /**
+     * Validates response size and rejects active content inclusion or ordinary
+     * text masquerading as a filter list.
+     *
+     * @param body Downloaded response text.
+     *
+     * @throws Error if the response body is too large or is not a passive filter list.
+     */
+    private static validateCustomSubscriptionContent(body: string): void {
+        if (new TextEncoder().encode(body).byteLength > NetworkCommon.MAX_CUSTOM_SUBSCRIPTION_BYTES) {
+            throw new Error('Custom subscription exceeds the 20 MiB limit');
+        }
+        if (/^\s*!#include(?:\s|$)/mi.test(body)) {
+            throw new Error('Custom subscriptions must not contain active include directives');
+        }
+        if (/^\s*(?:<!doctype\s+html|<html\b)/i.test(body)) {
+            throw new Error('Custom subscription response is an HTML document');
+        }
+
+        const lines = body.split(NEWLINE_CHAR_REGEX).map((line) => line.trim()).filter(Boolean);
+        const hasFilterHeader = lines.some((line) => (
+            /^\[Adblock(?:\s+Plus)?/i.test(line)
+            || /^!\s*(?:Title|Name|Description|Homepage|Expires|Version|TimeUpdated|Checksum|Diff-Path):/i.test(line)
+        ));
+        const hasFilterRule = lines.some((line) => (
+            !line.startsWith('!')
+            && (
+                /^(?:@@)?\|\|/.test(line)
+                || /(?:##|#@#|#\?#|#\$#|#%#)/.test(line)
+                || /^\/(?:[^/\\]|\\.)+\/[\w-]*$/.test(line)
+                || /^(?:0\.0\.0\.0|127\.0\.0\.1)\s+\S+/.test(line)
+            )
+        ));
+        if (!hasFilterHeader && !hasFilterRule) {
+            throw new Error('Custom subscription does not contain a filter header or valid rule');
+        }
+    }
+
+    /**
+     * Verifies an embedded Adblock Plus checksum when one is present.
+     * Custom subscriptions may omit checksums, matching the downloader's
+     * non-strict checksum mode.
+     *
+     * @param body Downloaded response text.
+     *
+     * @throws Error if an embedded checksum does not match the response body.
+     */
+    private static validateCustomSubscriptionChecksum(body: string): void {
+        const prefix = body.substring(0, NetworkCommon.CHECKSUM_SEARCH_LIMIT);
+        const match = prefix.match(NetworkCommon.CHECKSUM_PATTERN);
+        const expectedChecksum = match?.[1];
+        if (!match || !expectedChecksum) {
+            return;
+        }
+
+        const normalizedBody = body
+            .replace(match[0], '')
+            .replace(/\r/g, '')
+            .replace(/\n+/g, '\n');
+        const actualChecksum = Base64.stringify(MD5(normalizedBody)).trim().replace(/=+$/g, '');
+        if (actualChecksum !== expectedChecksum) {
+            throw new Error('Invalid checksum');
         }
     }
 
@@ -319,30 +625,19 @@ export abstract class NetworkCommon {
      *
      * @returns Response from the safebrowsing service.
      */
+    // eslint-disable-next-line class-methods-use-this -- This compatibility API deliberately has no instance state.
     public async lookupSafebrowsing(hashes: string[]): Promise<ExtensionXMLHttpRequest | ResponseLikeXMLHttpRequest> {
-        const url = `${this.settings.safebrowsingLookupUrl}?prefixes=${encodeURIComponent(hashes.join('/'))}`;
-        const response = await NetworkCommon.fetchJson(url);
-        return response;
-    }
-
-    /**
-     * Sends filter hits stats to backend server.
-     * This method is used if user has enabled "Send statistics for ad filters usage".
-     * More information about ad filters usage stats:
-     * http://adguard.com/en/filter-rules-statistics.html.
-     *
-     * @param stats Sent stats.
-     */
-    public async sendHitStats(stats: HitStats): Promise<void> {
-        const statsString = JSON.stringify(stats);
-
-        await fetch(this.settings.ruleStatsUrl, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: statsString,
-        });
+        // The upstream API is kept for MV2 compatibility, but ClearTube never
+        // performs vendor safe-browsing lookups. Returning a local empty
+        // response keeps callers fail-open without exposing browsing history.
+        // eslint-disable-next-line no-void -- Host hashes are intentionally discarded without processing.
+        void hashes;
+        return {
+            status: 204,
+            statusText: 'No Content',
+            mozBackgroundRequest: true,
+            responseText: '',
+        };
     }
 
     /**

@@ -17,23 +17,11 @@
  * You should have received a copy of the GNU General Public License
  * along with AdGuard Browser Extension. If not, see <http://www.gnu.org/licenses/>.
  */
-import {
-    debounce,
-    isEmpty,
-    isNull,
-} from 'lodash-es';
-
 import { AntiBannerFiltersId, CUSTOM_FILTERS_START_ID } from '../../../common/constants';
 import { logger } from '../../../common/logger';
 import { hitStatsStorageDataValidator } from '../../schema';
-import { filterVersionStorage, hitStatsStorage } from '../../storages';
-import {
-    type FilterHitStats,
-    type FiltersHitStats,
-    network,
-} from '../network';
+import { hitStatsStorage } from '../../storages';
 import { getZodErrorMessage } from '../../../common/error';
-import { FiltersStoragesAdapter } from '../../storages/filters-adapter';
 
 /**
  * This API is used to store and track ad filters usage stats.
@@ -41,23 +29,6 @@ import { FiltersStoragesAdapter } from '../../storages/filters-adapter';
  * More info about ad filters stats: http://adguard.com/en/filter-rules-statistics.html.
  */
 export class HitStatsApi {
-    /**
-     * Maximum total hits to send stats. We send stats only after reaching this limit.
-     */
-    private static maxTotalHits = 1000;
-
-    /**
-     * Timeout for saving hit stats.
-     */
-    private static saveTimeoutMs = 2000; // 2 sec
-
-    /**
-     * Saves and sends hit stats with {@link saveTimeoutMs} debounce.
-     */
-    private static debounceSaveAndSendHitStats = debounce(() => {
-        HitStatsApi.saveAndSendHitStats();
-    }, HitStatsApi.saveTimeoutMs);
-
     /**
      * Init hit stats storage.
      */
@@ -68,11 +39,11 @@ export class HitStatsApi {
                 const data = hitStatsStorageDataValidator.parse(JSON.parse(storageData));
                 hitStatsStorage.setCache(data);
             } else {
-                hitStatsStorage.setData({});
+                hitStatsStorage.setCache({});
             }
         } catch (e) {
             logger.error(`[ext.HitStatsApi.init]: cannot parse data from "${hitStatsStorage.key}" storage, set default states. Origin error:`, getZodErrorMessage(e));
-            hitStatsStorage.setData({});
+            hitStatsStorage.setCache({});
         }
     }
 
@@ -92,7 +63,6 @@ export class HitStatsApi {
         }
 
         hitStatsStorage.addRuleHitToCache(filterId, ruleIndex);
-        HitStatsApi.debounceSaveAndSendHitStats();
     }
 
     /**
@@ -100,96 +70,8 @@ export class HitStatsApi {
      *
      * @returns Promise, resolved when storage is cleaned.
      */
-    public static cleanup(): Promise<void> {
-        return hitStatsStorage.setData({});
-    }
-
-    /**
-     * Sends hit stats to backend server.
-     */
-    private static async sendStats(): Promise<void> {
-        const hitStats = hitStatsStorage.getData();
-        const overallViews = hitStats.totalHits || 0;
-
-        if (overallViews < HitStatsApi.maxTotalHits) {
-            return;
-        }
-
-        // In the hit stats API, we only have rule indexes, so we need to get original rule texts before sending them
-        // So we transform `{ [filterId]: { [ruleIndex]: hits } `} to `{ [filterId]: { [originalRuleText]: hits } }`
-        const affectedFilterIds = Object.keys(hitStats.stats?.filters ?? {});
-
-        /**
-         * Helper function to transform one filter list data from the hit stats to the format that we need.
-         *
-         * @param filterId Filter list id.
-         * @param stats Filter list stats.
-         *
-         * @returns Transformed filter list data.
-         */
-        const transformFilterHits = async (
-            filterId: string,
-            stats: Record<string, number>,
-        ): Promise<[string, FilterHitStats]> => {
-            // If the filter version is not cached or it is outdated, we do not send the stats for this filter
-            // (we store the version of the filter on the first hit).
-            // When saving hits, we do not analyze the source map, as that would be too heavy,
-            // but at this point we need to ensure consistency between the saved hits and the source map in storage
-            const cachedFilterVersion = hitStats.versions?.[filterId];
-            const filterIdNumber = Number(filterId);
-
-            if (!cachedFilterVersion || cachedFilterVersion !== filterVersionStorage.get(filterIdNumber)?.version) {
-                return [filterId, {}];
-            }
-
-            const filterData = await FiltersStoragesAdapter.get(filterIdNumber);
-
-            if (!filterData) {
-                return [filterId, {}];
-            }
-
-            const ruleTexts = Object.entries(stats).map(([ruleIndex, hits]): [string, number] | null => {
-                // In statistics, we need the original rule text which can be found in the filter list
-                const originalRuleText = filterData.getOriginalRuleText(Number(ruleIndex));
-
-                if (isNull(originalRuleText)) {
-                    logger.error(`[ext.HitStatsApi.sendStats]: cannot find rule text for rule index ${ruleIndex}`);
-                    return null;
-                }
-
-                return [originalRuleText, hits];
-            }).filter((entry): entry is [string, number] => entry !== null);
-
-            return [filterId, Object.fromEntries(ruleTexts)];
-        };
-
-        const hitStatsData: FiltersHitStats = Object.fromEntries(
-            (await Promise.all(
-                affectedFilterIds.map(async (filterId) => {
-                    const stats = hitStats.stats?.filters?.[filterId] || {};
-                    return transformFilterHits(filterId, stats);
-                }),
-            // eslint-disable-next-line @typescript-eslint/no-unused-vars
-            )).filter(([_, stats]) => !isEmpty(stats)),
-        );
-
-        try {
-            await network.sendHitStats({
-                filters: hitStatsData,
-            });
-        } catch (e) {
-            logger.error('[ext.HitStatsApi.sendStats]: cannot send hit stats, origin error:', e);
-        }
-
-        await HitStatsApi.cleanup();
-    }
-
-    /**
-     * Saves and sends hit stats.
-     */
-    private static async saveAndSendHitStats(): Promise<void> {
-        await hitStatsStorage.save();
-        await HitStatsApi.sendStats();
+    public static async cleanup(): Promise<void> {
+        hitStatsStorage.setCache({});
     }
 
     /**

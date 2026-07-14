@@ -77,7 +77,7 @@ const mockEnabledSensitiveCustomFilter = (): void => {
         pageBody: SENSITIVE_PAGE_BODY,
         userRules: [SENSITIVE_USER_RULE],
         hitDetails: SENSITIVE_HIT_DETAIL,
-    }] as ReturnType<typeof CustomFilterApi.getFiltersData>);
+    }] as unknown as ReturnType<typeof CustomFilterApi.getFiltersData>);
 };
 
 describe('M2 diagnostic and report redaction', () => {

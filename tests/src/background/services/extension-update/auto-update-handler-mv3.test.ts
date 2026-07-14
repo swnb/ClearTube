@@ -31,25 +31,9 @@ import {
     AutoUpdateHandler,
 } from '../../../../../Extension/src/background/services/extension-update/auto-update-handler-mv3';
 import {
-    BackendUpdateChecker,
-} from '../../../../../Extension/src/background/services/extension-update/backend-update-checker-mv3';
-import {
     AutoUpdateStateManager,
 } from '../../../../../Extension/src/background/services/extension-update/auto-update-state-manager-mv3';
-import {
-    AutoUpdateStateField,
-    UpdateCheckStatus,
-} from '../../../../../Extension/src/background/services/extension-update/types';
-
-// Mock BackendUpdateChecker
-vi.mock(
-    '../../../../../Extension/src/background/services/extension-update/backend-update-checker-mv3',
-    () => ({
-        BackendUpdateChecker: {
-            checkUpdate: vi.fn(),
-        },
-    }),
-);
+import { AutoUpdateStateField } from '../../../../../Extension/src/background/services/extension-update/types';
 
 // Mock IdleDetector to control idle duration.
 // vi.mock is hoisted, so we use vi.hoisted() to create mocks that can be
@@ -139,28 +123,13 @@ describe('AutoUpdateHandler', () => {
         await vi.advanceTimersByTimeAsync(21_000);
     }
 
-    describe('checkConditions — backend analytics (fire-and-forget)', () => {
-        it('applies update and makes fire-and-forget backend call', async () => {
-            vi.mocked(BackendUpdateChecker.checkUpdate).mockResolvedValue({
-                status: UpdateCheckStatus.UpdateAvailable,
-                version: '5.3.0.18',
-            });
+    describe('checkConditions — local update apply', () => {
+        it('applies an available update without a network request', async () => {
+            const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
             await triggerCheckConditions();
 
-            expect(BackendUpdateChecker.checkUpdate).toHaveBeenCalled();
-            expect(onUpdateApplyStart).toHaveBeenCalledTimes(1);
-            expect(mockReload).toHaveBeenCalledTimes(1);
-        });
-
-        it('applies update even when backend call fails', async () => {
-            vi.mocked(BackendUpdateChecker.checkUpdate).mockRejectedValue(
-                new Error('Network error'),
-            );
-
-            await triggerCheckConditions();
-
-            // Update proceeds regardless — backend is fire-and-forget
+            expect(fetchSpy).not.toHaveBeenCalled();
             expect(onUpdateApplyStart).toHaveBeenCalledTimes(1);
             expect(mockReload).toHaveBeenCalledTimes(1);
         });
@@ -169,15 +138,8 @@ describe('AutoUpdateHandler', () => {
             // Browser is not idle (below the 30-minute threshold)
             mockGetIdleDuration.mockReturnValue(1000);
 
-            vi.mocked(BackendUpdateChecker.checkUpdate).mockResolvedValue({
-                status: UpdateCheckStatus.UpdateAvailable,
-                version: '5.3.0.18',
-            });
-
             await triggerCheckConditions();
 
-            // Backend should NOT be called because idle check fails first
-            expect(BackendUpdateChecker.checkUpdate).not.toHaveBeenCalled();
             expect(onUpdateApplyStart).not.toHaveBeenCalled();
         });
     });

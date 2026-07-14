@@ -205,14 +205,14 @@ const getPlaceholders = () => {
   const config2 = getConfig();
   placeholders = {
     host: config2.host,
-    reports_url: `https://link.adtidy.org/forward.html?action=site_report_page&domain=${config2.host}&from=${config2.pageType}&app=${config2.appName}`,
-    dns_reports_new_issue_url: `https://link.adtidy.org/forward.html?action=report_issue&from=${config2.pageType}&app=${config2.appName}`,
+    reports_url: "about:blank",
+    dns_reports_new_issue_url: "about:blank",
     support_url: `mailto:support@adguard.com`,
-    adg_website_url: `https://link.adtidy.org/forward.html?action=adguard_site&from=${config2.pageType}&app=${config2.appName}`,
-    vpn_website_url: `https://link.adtidy.org/forward.html?action=vpn_site&from=${config2.pageType}&app=${config2.appName}`,
-    dns_website_url: `https://link.adtidy.org/forward.html?action=dns_site&from=${config2.pageType}&app=${config2.appName}`,
+    adg_website_url: "about:blank",
+    vpn_website_url: "about:blank",
+    dns_website_url: "about:blank",
     dns_domain: "adguard-dns.io",
-    user_rules_url: `https://link.adtidy.org/forward.html?action=dns_site_user_rules&from=${config2.pageType}&app=${config2.appName}`,
+    user_rules_url: "about:blank",
     locations_count: 65,
     users_count: "100",
     vpn_product_name: "AdGuard VPN"

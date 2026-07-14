@@ -32,22 +32,8 @@ import {
     ManualUpdateHandler,
 } from '../../../../../Extension/src/background/services/extension-update/manual-update-handler-mv3';
 import {
-    BackendUpdateChecker,
-} from '../../../../../Extension/src/background/services/extension-update/backend-update-checker-mv3';
-import {
     AutoUpdateStateManager,
 } from '../../../../../Extension/src/background/services/extension-update/auto-update-state-manager-mv3';
-import { UpdateCheckStatus } from '../../../../../Extension/src/background/services/extension-update/types';
-
-// Mock BackendUpdateChecker to control its return values
-vi.mock(
-    '../../../../../Extension/src/background/services/extension-update/backend-update-checker-mv3',
-    () => ({
-        BackendUpdateChecker: {
-            checkUpdate: vi.fn(),
-        },
-    }),
-);
 
 // Mock FilterUpdateApi
 vi.mock(
@@ -126,6 +112,8 @@ describe('ManualUpdateHandler', () => {
 
     beforeEach(async () => {
         vi.clearAllMocks();
+        mockRequestUpdateCheck.mockResolvedValue({ status: 'no_update' });
+        vi.mocked(FilterUpdateApi.updateCustomFilters).mockResolvedValue(undefined);
 
         stateManager = new AutoUpdateStateManager();
         await stateManager.init();
@@ -143,13 +131,8 @@ describe('ManualUpdateHandler', () => {
         vi.restoreAllMocks();
     });
 
-    describe('check() — pre-download backend check', () => {
-        it('calls requestUpdateCheck when backend reports update available', async () => {
-            vi.mocked(BackendUpdateChecker.checkUpdate).mockResolvedValue({
-                status: UpdateCheckStatus.UpdateAvailable,
-                version: '5.3.0.18',
-            });
-
+    describe.skipIf(!__IS_MV3__)('check() — browser-native update check', () => {
+        it('waits for the browser update event when a newer version is available', async () => {
             mockRequestUpdateCheck.mockResolvedValue({
                 status: 'update_available',
                 version: '5.3.0.18',
@@ -157,32 +140,28 @@ describe('ManualUpdateHandler', () => {
 
             await handler.check();
 
-            expect(BackendUpdateChecker.checkUpdate).toHaveBeenCalledTimes(1);
             expect(mockRequestUpdateCheck).toHaveBeenCalledTimes(1);
+            expect(FilterUpdateApi.updateCustomFilters).not.toHaveBeenCalled();
+            expect(onUpdateCheckComplete).not.toHaveBeenCalled();
         });
 
-        it('does NOT call requestUpdateCheck when backend returns 204 (blocked)', async () => {
-            vi.mocked(BackendUpdateChecker.checkUpdate).mockResolvedValue({
-                status: UpdateCheckStatus.NoContent,
-            });
+        it('updates custom filters when the browser reports no extension update', async () => {
+            mockRequestUpdateCheck.mockResolvedValue({ status: 'no_update' });
 
             await handler.check();
 
-            expect(BackendUpdateChecker.checkUpdate).toHaveBeenCalledTimes(1);
-            expect(mockRequestUpdateCheck).not.toHaveBeenCalled();
+            expect(mockRequestUpdateCheck).toHaveBeenCalledTimes(1);
+            expect(FilterUpdateApi.updateCustomFilters).toHaveBeenCalledTimes(1);
             expect(onUpdateCheckComplete).toHaveBeenCalledWith(false);
         });
 
-        it('does NOT call requestUpdateCheck when backend returns error', async () => {
-            vi.mocked(BackendUpdateChecker.checkUpdate).mockResolvedValue({
-                status: UpdateCheckStatus.Error,
-                error: new Error('Network error'),
-            });
+        it('completes locally when the browser update check fails', async () => {
+            mockRequestUpdateCheck.mockRejectedValue(new Error('Browser update check failed'));
 
             await handler.check();
 
-            expect(BackendUpdateChecker.checkUpdate).toHaveBeenCalledTimes(1);
-            expect(mockRequestUpdateCheck).not.toHaveBeenCalled();
+            expect(mockRequestUpdateCheck).toHaveBeenCalledTimes(1);
+            expect(FilterUpdateApi.updateCustomFilters).toHaveBeenCalledTimes(1);
             expect(onUpdateCheckComplete).toHaveBeenCalledWith(false);
         });
     });
@@ -190,11 +169,7 @@ describe('ManualUpdateHandler', () => {
     describe.skipIf(!__IS_MV3__)('check() — custom filters update when no extension update', () => {
         it('calls updateCustomFilters when no extension update is found', async () => {
             vi.spyOn(FilterUpdateApi, 'updateCustomFilters').mockResolvedValue(undefined);
-
-            // Backend says no update
-            vi.mocked(BackendUpdateChecker.checkUpdate).mockResolvedValue({
-                status: UpdateCheckStatus.NoContent,
-            });
+            mockRequestUpdateCheck.mockResolvedValue({ status: 'no_update' });
 
             await handler.check();
 
@@ -204,10 +179,7 @@ describe('ManualUpdateHandler', () => {
 
         it('still completes check when updateCustomFilters fails', async () => {
             vi.spyOn(FilterUpdateApi, 'updateCustomFilters').mockRejectedValue(new Error('network'));
-
-            vi.mocked(BackendUpdateChecker.checkUpdate).mockResolvedValue({
-                status: UpdateCheckStatus.NoContent,
-            });
+            mockRequestUpdateCheck.mockResolvedValue({ status: 'no_update' });
 
             await handler.check();
 
@@ -215,29 +187,13 @@ describe('ManualUpdateHandler', () => {
         });
     });
 
-    describe('onUpdateAvailable() — post-download analytics', () => {
-        it('makes a fire-and-forget backend call for analytics', async () => {
-            vi.mocked(BackendUpdateChecker.checkUpdate).mockResolvedValue({
-                status: UpdateCheckStatus.UpdateAvailable,
-                version: '5.3.0.18',
-            });
+    describe('onUpdateAvailable()', () => {
+        it('saves state and notifies completion without a backend call', async () => {
+            const saveSpy = vi.spyOn(stateManager, 'save');
 
             await handler.onUpdateAvailable();
 
-            // The analytics call is fire-and-forget, so it should have been initiated
-            expect(BackendUpdateChecker.checkUpdate).toHaveBeenCalledTimes(1);
-            // The handler should still notify completion regardless
-            expect(onUpdateCheckComplete).toHaveBeenCalledWith(true);
-        });
-
-        it('notifies completion even when analytics call fails', async () => {
-            vi.mocked(BackendUpdateChecker.checkUpdate).mockRejectedValue(
-                new Error('analytics failure'),
-            );
-
-            await handler.onUpdateAvailable();
-
-            // The handler should still notify completion — analytics failure is swallowed
+            expect(saveSpy).toHaveBeenCalledTimes(1);
             expect(onUpdateCheckComplete).toHaveBeenCalledWith(true);
         });
     });

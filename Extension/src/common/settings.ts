@@ -33,12 +33,21 @@ export const DEFAULT_ALLOWLIST = [];
 
 export const DEFAULT_INVERTED_ALLOWLIST = [];
 
+/**
+ * Settings whose corresponding remote services are intentionally disabled in
+ * ClearTube. Keeping the policy in one place prevents imports, migrations and
+ * UI writes from silently restoring an upstream opt-in.
+ */
+const privacySettings: Partial<Settings> = {
+    [SettingOption.AllowAnonymizedUsageData]: false,
+    [SettingOption.DisableSafebrowsing]: true,
+    [SettingOption.DisableCollectHits]: true,
+    [SettingOption.DisableShowAdguardPromoInfo]: true,
+    [SettingOption.DisableShowAppUpdatedNotification]: true,
+};
+
 export const defaultSettings: Settings = {
-    [SettingOption.DisableShowAdguardPromoInfo]: !(
-        UserAgent.isWindows
-        || UserAgent.isMacOs
-        || UserAgent.isAndroid
-    ) || UserAgent.isEdge,
+    [SettingOption.DisableShowAdguardPromoInfo]: true,
     [SettingOption.DisableSafebrowsing]: true,
     [SettingOption.DisableCollectHits]: true,
     [SettingOption.AllowAnonymizedUsageData]: false,
@@ -47,7 +56,7 @@ export const defaultSettings: Settings = {
     // TODO: consider ditching optimized filters for mobile mv3 builds if (or when) they become available
     [SettingOption.UseOptimizedFilters]: UserAgent.isAndroid,
     [SettingOption.DisableDetectFilters]: false,
-    [SettingOption.DisableShowAppUpdatedNotification]: false,
+    [SettingOption.DisableShowAppUpdatedNotification]: true,
     [SettingOption.FiltersUpdatePeriod]: DEFAULT_FILTERS_UPDATE_PERIOD,
     [SettingOption.DisableStealthMode]: true,
     [SettingOption.HideReferrer]: true,
@@ -70,3 +79,15 @@ export const defaultSettings: Settings = {
     [SettingOption.InvertedAllowlistDomains]: JSON.stringify(DEFAULT_INVERTED_ALLOWLIST),
     [SettingOption.PreserveLogEnabled]: false,
 };
+
+/**
+ * Applies the fork privacy policy without changing unrelated user settings.
+ *
+ * @param settings Settings loaded from storage, an import or a UI update.
+ *
+ * @returns A copy with all removed remote capabilities forced off.
+ */
+export const applyPrivacySettings = (settings: Settings): Settings => ({
+    ...settings,
+    ...privacySettings,
+});

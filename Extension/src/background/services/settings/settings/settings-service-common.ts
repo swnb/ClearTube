@@ -49,12 +49,10 @@ import { fullscreenUserRulesEditor } from '../../fullscreen-user-rules-editor';
 import { type ExportMessageResponse } from '../types';
 import { type GetOptionsDataResponseCommon } from '../types/types-common';
 import {
-    ABTestManager,
     Telemetry,
     TelemetryEventName,
     TelemetryScreenName,
 } from '../../telemetry';
-import { AG_52622_GENERAL_SETTINGS_PROMO_B } from '../../telemetry/abtest/constants';
 
 /**
  * SettingsService handles all setting-related messages and
@@ -103,7 +101,7 @@ export abstract class SettingsServiceCommon {
             },
             filtersMetadata: Categories.getCategories(),
             fullscreenUserRulesEditorIsOpen: fullscreenUserRulesEditor.isOpen(),
-            showGeneralSettingsPromo: await ABTestManager.hasVariant(AG_52622_GENERAL_SETTINGS_PROMO_B),
+            showGeneralSettingsPromo: false,
         };
     }
 

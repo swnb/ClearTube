@@ -357,10 +357,11 @@ describe.skipIf(__IS_MV3__)('Filter Update API should', () => {
             await FilterUpdateApi.autoUpdateFilters(true);
             expect(FiltersDownloader.downloadWithRaw).nthCalledWith(
                 2,
-                'https://filters.adtidy.org/extension/chromium/filters/1.txt',
+                'https://filters.adtidy.org/extension/edge/filters/1.txt',
                 {
                     force: true,
                     definedExpressions,
+                    verbose: undefined,
                     validateChecksum: true,
                     validateChecksumStrict: true,
                 },
@@ -384,10 +385,11 @@ describe.skipIf(__IS_MV3__)('Filter Update API should', () => {
             expect(FiltersDownloader.downloadWithRaw).nthCalledWith(
                 // note: vi.spyOn no longer resets call count in Vitest 4, must use mockClear()
                 1,
-                'https://filters.adtidy.org/extension/chromium/filters/1.txt',
+                'https://filters.adtidy.org/extension/edge/filters/1.txt',
                 {
                     force: true,
                     definedExpressions,
+                    verbose: undefined,
                     validateChecksum: true,
                     validateChecksumStrict: true,
                 },
@@ -398,10 +400,11 @@ describe.skipIf(__IS_MV3__)('Filter Update API should', () => {
             await FilterUpdateApi.autoUpdateFilters(false);
             expect(FiltersDownloader.downloadWithRaw).nthCalledWith(
                 2,
-                'https://filters.adtidy.org/extension/chromium/filters/1.txt',
+                'https://filters.adtidy.org/extension/edge/filters/1.txt',
                 {
                     definedExpressions,
                     rawFilter: fakeFilterV4WithDiffPath,
+                    verbose: undefined,
                     validateChecksum: true,
                     validateChecksumStrict: true,
                 },
@@ -442,10 +445,11 @@ describe.skipIf(__IS_MV3__)('Filter Update API should', () => {
             await FilterUpdateApi.autoUpdateFilters(false);
             expect(FiltersDownloader.downloadWithRaw).nthCalledWith(
                 2,
-                'https://filters.adtidy.org/extension/chromium/filters/1.txt',
+                'https://filters.adtidy.org/extension/edge/filters/1.txt',
                 {
                     rawFilter: fakeFilterV4WithDiffPath,
                     definedExpressions,
+                    verbose: undefined,
                     validateChecksum: true,
                     validateChecksumStrict: true,
                 },
@@ -460,10 +464,11 @@ describe.skipIf(__IS_MV3__)('Filter Update API should', () => {
             await FilterUpdateApi.autoUpdateFilters(false);
             expect(FiltersDownloader.downloadWithRaw).nthCalledWith(
                 3,
-                'https://filters.adtidy.org/extension/chromium/filters/1.txt',
+                'https://filters.adtidy.org/extension/edge/filters/1.txt',
                 {
                     force: true,
                     definedExpressions,
+                    verbose: undefined,
                     validateChecksum: true,
                     validateChecksumStrict: true,
                 },
@@ -480,10 +485,11 @@ describe.skipIf(__IS_MV3__)('Filter Update API should', () => {
             await FilterUpdateApi.autoUpdateFilters(false);
             expect(FiltersDownloader.downloadWithRaw).nthCalledWith(
                 4,
-                'https://filters.adtidy.org/extension/chromium/filters/1.txt',
+                'https://filters.adtidy.org/extension/edge/filters/1.txt',
                 {
                     definedExpressions,
                     rawFilter: fakeFilterV4WithDiffPath,
+                    verbose: undefined,
                     validateChecksum: true,
                     validateChecksumStrict: true,
                 },

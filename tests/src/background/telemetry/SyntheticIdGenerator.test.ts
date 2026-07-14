@@ -26,7 +26,7 @@ import {
 } from 'vitest';
 
 import { TELEMETRY_SYNTHETIC_ID_KEY } from '../../../../Extension/src/common/constants';
-import { SyntheticIdGenerator } from '../../../../Extension/src/background/services';
+import { SyntheticIdGenerator } from '../../../../Extension/src/background/services/telemetry/SyntheticIdGenerator';
 import { browserStorage } from '../../../../Extension/src/background/storages';
 
 vi.mock('../../../../Extension/src/background/storages', () => ({

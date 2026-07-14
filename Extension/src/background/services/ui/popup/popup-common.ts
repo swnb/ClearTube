@@ -43,8 +43,6 @@ import {
 } from '../../../api';
 import { tabsApi as tsWebExtTabsApi } from '../../../tswebextension';
 import { UserAgent } from '../../../../common/user-agent';
-import { ABTestManager } from '../../telemetry';
-import { AG_51010_LIMITATIONS_BROWSER_B } from '../../telemetry/abtest/constants';
 import { SearchPageAccessService } from '../../searchPageAccessService';
 
 /**
@@ -189,7 +187,7 @@ export abstract class PopupServiceCommon {
                 notification: await promoNotificationApi.getCurrentNotification(),
                 isDisableShowAdguardPromoInfo: settingsStorage.get(SettingOption.DisableShowAdguardPromoInfo),
                 hasUserRulesToReset: await UserRulesApi.hasRulesForUrl(tabContext.info.url),
-                showAlternativeProtectionButton: await ABTestManager.hasVariant(AG_51010_LIMITATIONS_BROWSER_B),
+                showAlternativeProtectionButton: false,
                 showSearchAccessWarning: await SearchPageAccessService.shouldShowNotification(),
             },
         };

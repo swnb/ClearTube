@@ -38,7 +38,6 @@ import { RawFiltersStorage } from '../../storages/raw-filters';
 import { FiltersStorage } from '../../storages/filters';
 import { type Network } from '../network';
 import { CustomFilterUtils } from '../../../common/custom-filter-utils';
-import { createPromiseWithTimeout } from '../../utils/timeouts';
 import { getZodErrorMessage } from '../../../common/error';
 
 import { type FilterUpdateOptions } from './update';
@@ -202,7 +201,12 @@ export class CustomFilterApi {
             return { errorAlreadyExists: true };
         }
 
-        const downloadResult = await CustomFilterApi.network.downloadFilterRulesBySubscriptionUrl(url);
+        const downloadResult = await CustomFilterApi.network.downloadFilterRulesBySubscriptionUrl(
+            url,
+            undefined,
+            undefined,
+            CustomFilterApi.DOWNLOAD_LIMIT_MS,
+        );
 
         if (!downloadResult) {
             return null;
@@ -753,11 +757,11 @@ export class CustomFilterApi {
         rawFilter?: string,
         force?: boolean,
     ): Promise<DownloadResult> {
-        return createPromiseWithTimeout(
-            CustomFilterApi.network.downloadFilterRulesBySubscriptionUrl(url, rawFilter, force)
-                .then((val) => val || emptyDownloadResult),
+        return CustomFilterApi.network.downloadFilterRulesBySubscriptionUrl(
+            url,
+            rawFilter,
+            force,
             CustomFilterApi.DOWNLOAD_LIMIT_MS,
-            'Fetch timeout is over',
-        );
+        ).then((val) => val || emptyDownloadResult);
     }
 }

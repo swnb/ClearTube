@@ -67,6 +67,7 @@ import {
 } from '../../constants';
 
 import { ZipPlugin } from './zip-plugin';
+import { DisabledVendorLinksPlugin } from './disabled-vendor-links-plugin';
 import {
     ASSISTANT_INJECT_PATH,
     type BrowserConfig,
@@ -91,15 +92,6 @@ const __dirname = path.dirname(__filename);
 /* eslint-enable @typescript-eslint/naming-convention */
 
 const config = getEnvConf(BUILD_ENV);
-
-/**
- * Telemetry API URLs mapping by build environment.
- */
-const TELEMETRY_API_URLS: Record<BuildTargetEnv, string> = {
-    [BuildTargetEnv.Dev]: 'telemetry.service.agrd.dev',
-    [BuildTargetEnv.Beta]: 'api.agrd-tm.com',
-    [BuildTargetEnv.Release]: 'api.agrd-tm.com',
-};
 
 const OUTPUT_PATH = config.outputPath;
 
@@ -577,8 +569,9 @@ export const genCommonConfig = (browserConfig: BrowserConfig, options: BuildOpti
                 IS_BETA: BUILD_ENV === BuildTargetEnv.Beta,
                 __IS_MV3__: isMv3,
                 // Telemetry service URL from mapping
-                TELEMETRY_URL: JSON.stringify(TELEMETRY_API_URLS[BUILD_ENV]),
+                TELEMETRY_URL: JSON.stringify('disabled.invalid'),
             }),
+            new DisabledVendorLinksPlugin(),
         ],
     };
 

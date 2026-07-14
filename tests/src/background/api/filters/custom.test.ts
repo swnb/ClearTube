@@ -28,8 +28,6 @@ import {
     vi,
 } from 'vitest';
 
-import { FiltersDownloader } from '@adguard/filters-downloader/browser';
-
 import { CustomFilterApi } from '../../../../../Extension/src/background/api';
 import { App } from '../../../../../Extension/src/background/app';
 import { customFilterMetadataStorage } from '../../../../../Extension/src/background/storages/custom-filter-metadata';
@@ -44,6 +42,21 @@ import {
 vi.mock('../../../../../Extension/src/background/engine');
 vi.mock('../../../../../Extension/src/background/api/ui/icons');
 vi.mock('../../../../../Extension/src/background/storages/notification');
+
+/**
+ * Mocks a policy-compliant custom subscription response.
+ *
+ * @param body Filter response body.
+ * @param lastModified Optional Last-Modified response header.
+ */
+const mockFilterResponse = (body: string, lastModified?: string): void => {
+    const headers: Record<string, string> = { 'Content-Type': 'text/plain' };
+    if (lastModified !== undefined) {
+        headers['Last-Modified'] = lastModified;
+    }
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(body, { status: 200, headers }));
+};
 
 describe('CustomFilterApi.getFilterInfo — Last-Modified header integration', () => {
     let storage: Storage.StorageArea;
@@ -63,12 +76,7 @@ describe('CustomFilterApi.getFilterInfo — Last-Modified header integration', (
     it('uses Last-Modified header when filter has no TimeUpdated metadata', async () => {
         const lastModified = 'Wed, 21 Oct 2015 07:28:00 GMT';
 
-        vi.spyOn(FiltersDownloader, 'downloadWithRaw')
-            .mockResolvedValue({
-                filter: fakeFilterWithoutTimeUpdated.split('\n'),
-                rawFilter: fakeFilterWithoutTimeUpdated,
-                headers: { lastModified },
-            });
+        mockFilterResponse(fakeFilterWithoutTimeUpdated, lastModified);
 
         const result = await CustomFilterApi.getFilterInfo('https://example.com/filter-1.txt');
 
@@ -82,12 +90,7 @@ describe('CustomFilterApi.getFilterInfo — Last-Modified header integration', (
     it('prioritizes TimeUpdated metadata over Last-Modified header', async () => {
         const lastModified = 'Wed, 21 Oct 2015 07:28:00 GMT';
 
-        vi.spyOn(FiltersDownloader, 'downloadWithRaw')
-            .mockResolvedValue({
-                filter: fakeFilterWithTimeUpdated.split('\n'),
-                rawFilter: fakeFilterWithTimeUpdated,
-                headers: { lastModified },
-            });
+        mockFilterResponse(fakeFilterWithTimeUpdated, lastModified);
 
         const result = await CustomFilterApi.getFilterInfo('https://example.com/filter-2.txt');
 
@@ -100,11 +103,7 @@ describe('CustomFilterApi.getFilterInfo — Last-Modified header integration', (
     });
 
     it('falls back to current timestamp when no headers and no TimeUpdated', async () => {
-        vi.spyOn(FiltersDownloader, 'downloadWithRaw')
-            .mockResolvedValue({
-                filter: fakeFilterWithoutTimeUpdated.split('\n'),
-                rawFilter: fakeFilterWithoutTimeUpdated,
-            });
+        mockFilterResponse(fakeFilterWithoutTimeUpdated);
 
         const beforeCall = Date.now();
         const result = await CustomFilterApi.getFilterInfo('https://example.com/filter-3.txt');
@@ -120,12 +119,7 @@ describe('CustomFilterApi.getFilterInfo — Last-Modified header integration', (
     });
 
     it('falls back to current timestamp when Last-Modified header is invalid', async () => {
-        vi.spyOn(FiltersDownloader, 'downloadWithRaw')
-            .mockResolvedValue({
-                filter: fakeFilterWithoutTimeUpdated.split('\n'),
-                rawFilter: fakeFilterWithoutTimeUpdated,
-                headers: { lastModified: 'not a valid date' },
-            });
+        mockFilterResponse(fakeFilterWithoutTimeUpdated, 'not a valid date');
 
         const beforeCall = Date.now();
         const result = await CustomFilterApi.getFilterInfo('https://example.com/filter-4.txt');
@@ -141,12 +135,7 @@ describe('CustomFilterApi.getFilterInfo — Last-Modified header integration', (
     });
 
     it('falls back to current timestamp when headers object has no lastModified', async () => {
-        vi.spyOn(FiltersDownloader, 'downloadWithRaw')
-            .mockResolvedValue({
-                filter: fakeFilterWithoutTimeUpdated.split('\n'),
-                rawFilter: fakeFilterWithoutTimeUpdated,
-                headers: { lastModified: undefined },
-            });
+        mockFilterResponse(fakeFilterWithoutTimeUpdated);
 
         const beforeCall = Date.now();
         const result = await CustomFilterApi.getFilterInfo('https://example.com/filter-5.txt');
@@ -164,12 +153,7 @@ describe('CustomFilterApi.getFilterInfo — Last-Modified header integration', (
     it('returns correct rulesCount and filter metadata alongside timeUpdated', async () => {
         const lastModified = 'Mon, 01 Jan 2024 12:00:00 GMT';
 
-        vi.spyOn(FiltersDownloader, 'downloadWithRaw')
-            .mockResolvedValue({
-                filter: fakeFilterWithoutTimeUpdated.split('\n'),
-                rawFilter: fakeFilterWithoutTimeUpdated,
-                headers: { lastModified },
-            });
+        mockFilterResponse(fakeFilterWithoutTimeUpdated, lastModified);
 
         const result = await CustomFilterApi.getFilterInfo('https://example.com/filter-6.txt');
 
@@ -225,11 +209,7 @@ describe('CustomFilterApi.updateFilter — Last-Modified header persisted on upd
 
     it('persists timeUpdated from Last-Modified header into storages on filter update', async () => {
         // Step 1: Create the filter initially (v1, with current timestamp).
-        vi.spyOn(FiltersDownloader, 'downloadWithRaw')
-            .mockResolvedValue({
-                filter: fakeFilterWithoutTimeUpdated.split('\n'),
-                rawFilter: fakeFilterWithoutTimeUpdated,
-            });
+        mockFilterResponse(fakeFilterWithoutTimeUpdated);
 
         const created = await CustomFilterApi.createFilter({
             customUrl: filterUrl,
@@ -243,12 +223,7 @@ describe('CustomFilterApi.updateFilter — Last-Modified header persisted on upd
         // with a Last-Modified header and no TimeUpdated metadata.
         const lastModified = 'Sat, 15 Mar 2025 14:00:00 GMT';
 
-        vi.spyOn(FiltersDownloader, 'downloadWithRaw')
-            .mockResolvedValue({
-                filter: updatedFilterWithoutTimeUpdated.split('\n'),
-                rawFilter: updatedFilterWithoutTimeUpdated,
-                headers: { lastModified },
-            });
+        mockFilterResponse(updatedFilterWithoutTimeUpdated, lastModified);
 
         // Step 3: Force-update the filter.
         const updated = await CustomFilterApi.updateFilter({
@@ -276,11 +251,7 @@ describe('CustomFilterApi.updateFilter — Last-Modified header persisted on upd
 
     it('persists timeUpdated from TimeUpdated metadata (not Last-Modified) on update', async () => {
         // Step 1: Create the filter initially.
-        vi.spyOn(FiltersDownloader, 'downloadWithRaw')
-            .mockResolvedValue({
-                filter: fakeFilterWithoutTimeUpdated.split('\n'),
-                rawFilter: fakeFilterWithoutTimeUpdated,
-            });
+        mockFilterResponse(fakeFilterWithoutTimeUpdated);
 
         const created = await CustomFilterApi.createFilter({
             customUrl: filterUrl,
@@ -303,12 +274,7 @@ describe('CustomFilterApi.updateFilter — Last-Modified header persisted on upd
 
         const lastModified = 'Sat, 15 Mar 2025 14:00:00 GMT';
 
-        vi.spyOn(FiltersDownloader, 'downloadWithRaw')
-            .mockResolvedValue({
-                filter: updatedFilterWithMetadata.split('\n'),
-                rawFilter: updatedFilterWithMetadata,
-                headers: { lastModified },
-            });
+        mockFilterResponse(updatedFilterWithMetadata, lastModified);
 
         // Step 3: Force-update the filter.
         const updated = await CustomFilterApi.updateFilter({

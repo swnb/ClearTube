@@ -1,4 +1,23 @@
 #!/usr/bin/env node
+/**
+ * Copyright (c) 2015-2026 Adguard Software Ltd.
+ *
+ * @file
+ * This file is part of AdGuard Browser Extension (https://github.com/AdguardTeam/AdguardBrowserExtension).
+ *
+ * AdGuard Browser Extension is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * AdGuard Browser Extension is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with AdGuard Browser Extension. If not, see <http://www.gnu.org/licenses/>.
+ */
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -163,7 +182,7 @@ const scanBuild = (root) => {
 
 const [mode, ...roots] = process.argv.slice(2);
 if (!['source', 'build'].includes(mode) || roots.length === 0) {
-    console.error('usage: scan-m2-runtime.mjs <source|build> <root> [root...]');
+    process.stderr.write('usage: scan-m2-runtime.mjs <source|build> <root> [root...]\n');
     process.exit(2);
 }
 
@@ -180,8 +199,8 @@ for (const root of roots) {
 }
 
 if (failures.length > 0) {
-    failures.forEach((failure) => console.error(`runtime policy error: ${failure}`));
+    failures.forEach((failure) => process.stderr.write(`runtime policy error: ${failure}\n`));
     process.exit(1);
 }
 
-console.log(`runtime policy valid: ${roots.join(', ')}`);
+process.stdout.write(`runtime policy valid: ${roots.join(', ')}\n`);

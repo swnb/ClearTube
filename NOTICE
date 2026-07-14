@@ -1,0 +1,19 @@
+ClearTube
+
+ClearTube is a modified fork of AdGuard Browser Extension v5.4.3.1.
+The locked upstream source is:
+
+    https://github.com/AdguardTeam/AdguardBrowserExtension
+    bc9eba3677777bb76c320633c131477ff53afeb1
+
+The upstream package identifies Adguard Software Ltd as its author. ClearTube is
+not represented as an official AdGuard release.
+
+The program is distributed under GPL-3.0. See LICENSE for the complete license
+text. Material changes made for this fork are recorded in FORK_CHANGES.md.
+Third-party components and retained notices are described in
+THIRD_PARTY_NOTICES.md.
+
+This notice records source and licensing facts for this distribution. It is not
+legal advice or a warranty that these files alone satisfy every obligation in a
+particular distribution channel or jurisdiction.

@@ -19,6 +19,9 @@
  */
 import { type FilterUpdateOptions } from '../update';
 import { type RegularFilterMetadata } from '../../../schema';
+import { AntiBannerFiltersId } from '../../../../common/constants';
+import { UserAgent } from '../../../../common/user-agent';
+import { FiltersApi } from '../main';
 
 import { CommonFilterApiCommon } from './common-common';
 
@@ -26,6 +29,26 @@ import { CommonFilterApiCommon } from './common-common';
  * Extends {@link CommonFilterApiCommon}.
  */
 export class CommonFilterApi extends CommonFilterApiCommon {
+    /**
+     * Initializes MV3 defaults from packaged rulesets only. Built-in metadata
+     * and rules must stay in lockstep with the installed extension version.
+     *
+     * @param enableUntouchedGroups Whether untouched default groups should be enabled.
+     */
+    public static override async initDefaultFilters(enableUntouchedGroups: boolean): Promise<void> {
+        const filterIds = [
+            AntiBannerFiltersId.EnglishFilterId,
+            AntiBannerFiltersId.SearchAndSelfPromoFilterId,
+        ];
+
+        if (UserAgent.isAndroid) {
+            filterIds.push(AntiBannerFiltersId.MobileAdsFilterId);
+        }
+
+        filterIds.push(...CommonFilterApiCommon.getLangSuitableFilters());
+        await FiltersApi.loadAndEnableFilters(filterIds, false, enableUntouchedGroups);
+    }
+
     /**
      * @inheritdoc
      */

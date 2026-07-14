@@ -1,7 +1,7 @@
 # 基于 AdGuard Browser Extension 重建 ClearTube Spec
 
-状态：M1 已验证；M2 reviewer 阻断项红测修订中，生产实现待修复/复验
-最后更新：2026-07-14
+状态：M1 已验证；M2 已验证；M3 未开始
+最后更新：2026-07-15
 工作目录：`/Users/asyncrustacean/projects/adblock`
 
 ## 目标
@@ -94,8 +94,8 @@
 
 - A1：首轮只做本地侧载验收，不发布 Chrome Web Store；若错误，影响发布材料和商店政策检查，不影响基线导入。
 - A2：保留上游完整功能结构，但 ClearTube 首轮发布门槛只覆盖 Chrome MV3 与上游 Edge target；已验证 `v5.4.3.1` 的 Edge target 为 MV2。若目标要求 Edge MV3，需要另立升级里程碑，不能由当前 tag 的构建结果证明。
-- A3：过滤列表更新作为声明式数据保留；同步、遥测、崩溃上报、推广和支持上报默认关闭或移除，直到 M2 逐项审计证明符合产品承诺。
-- A4：现有“今日/累计处理统计”不直接迁移；先在 M2 定义统一口径，避免把 cosmetic、网络和站点 adapter 命中重复计数。
+- A3：过滤列表更新作为声明式数据保留；同步、遥测、崩溃上报、推广和支持上报已在 M2 逐项审计，并按产品承诺关闭或移除相应 vendor runtime 路径。
+- A4：现有“今日/累计处理统计”不直接迁移；M2 隐私边界不把 cosmetic、网络和站点 adapter 命中合并为未经定义的统一统计，后续如需恢复统计能力必须先单独确认口径。
 - A5：现有 YouTube 加速/跳过脚本只作为回归参考；仅在可复现证明上游能力不足后，才以隔离 adapter 方式引入最小专项逻辑。
 
 ## Milestones
@@ -142,17 +142,17 @@ rtk pnpm dev edge
 
 显式添加的自定义订阅只允许 HTTPS，并拒绝 userinfo、本地/私网/保留 IP literal、任何 HTTP 重定向、非过滤文本、超过 `20 * 1024 * 1024` 字节的响应和任何活动 `!#include`。原计划允许同源重定向，但浏览器标准 `fetch` 在 `redirect: 'follow'` 下会先访问重定向目标，调用方只能在最终响应返回后检查 URL，无法在访问前可靠校验每一跳；因此 M2 改用 `redirect: 'error'` 拒绝全部重定向。该策略会拒绝合法的同源迁移，代价是用户必须填写最终订阅 URL，但能保证自定义订阅不会在校验前访问未批准目标。20 MiB 上限高于仓库内已验证的最大内置列表（约 6.5 MiB），避免 5 MiB 门槛误伤合法列表；无可信 `Content-Length` 时必须流式计数，超限立即取消读取，超时必须中止底层请求。自定义订阅与允许同源 `Diff-Path` 的内置过滤更新必须分开处理。浏览器标准 `fetch` 不暴露请求前 DNS 解析结果，因此域名解析到私网和 DNS rebinding 不能用虚假的前置断言声称已解决，属于 M2 实现后的明确残余风险。
 
-Reviewer 复核后的残余发现（2026-07-14，均未关闭）：
+Reviewer 复核历史发现（2026-07-14；以下均已在 M2 最终门禁前关闭，并由 reviewer final PASS 确认）：
 
-- 自定义订阅必须以可观察测试锁定 `redirect: 'error'`，且 3xx 响应体不得被读取。
-- Edge MV2 的 `Diff-Path` 预检必须与 `@adguard/filters-downloader` 的前 50 行、大小写敏感、精确 `! Diff-Path: ` 语义一致，并拒绝重复 header，避免预检与实际请求选择不同目标。
-- schema 13 的 malformed settings 可在 v15 清理前失败；隐私标识符/缓存清理必须作为幂等前置步骤，schema 版本只能在迁移成功后提交，并覆盖失败后的重启重试。
-- 无可信 `Content-Length` 的自定义订阅必须在超过 20 MiB 时取消流，不得读到 EOF；3 秒下载超时必须 abort 底层 fetch。
-- 被 downloader 忽略的 noncanonical `Diff-Path` 和第 51 行 canonical `Diff-Path` 都必须回退到完整 rules
+- **已关闭**：自定义订阅必须以可观察测试锁定 `redirect: 'error'`，且 3xx 响应体不得被读取。
+- **已关闭**：Edge MV2 的 `Diff-Path` 预检必须与 `@adguard/filters-downloader` 的前 50 行、大小写敏感、精确 `! Diff-Path: ` 语义一致，并拒绝重复 header，避免预检与实际请求选择不同目标。
+- **已关闭**：schema 13 的 malformed settings 可在 v15 清理前失败；隐私标识符/缓存清理必须作为幂等前置步骤，schema 版本只能在迁移成功后提交，并覆盖失败后的重启重试。
+- **已关闭**：无可信 `Content-Length` 的自定义订阅必须在超过 20 MiB 时取消流，不得读到 EOF；3 秒下载超时必须 abort 底层 fetch。
+- **已关闭**：被 downloader 忽略的 noncanonical `Diff-Path` 和第 51 行 canonical `Diff-Path` 都必须回退到完整 rules
   `GET`，且继续执行 strict checksum 校验；显式添加的 custom subscription 允许缺省 checksum，属于独立合同。
-- 3 秒下载超时必须覆盖响应头已经返回、但 response body 持续 stall 的场景；底层请求必须 abort，且对调用方统一报告
+- **已关闭**：3 秒下载超时必须覆盖响应头已经返回、但 response body 持续 stall 的场景；底层请求必须 abort，且对调用方统一报告
   `Fetch timeout is over`，不得泄漏底层 `AbortError`。
-- Edge MV2 patch 成功后保留 `@adguard/filters-downloader` 对对应完整 rules URL 的一次 best-effort
+- **已关闭**：Edge MV2 patch 成功后保留 `@adguard/filters-downloader` 对对应完整 rules URL 的一次 best-effort
   `HEAD`，用于读取 `Last-Modified`。该请求属于 `automatic-filter-data`，目标只能是
   `https://filters.adtidy.org/extension/edge/filters/{filter_id}.txt` 或同 ID 的
   `{filter_id}_optimized.txt`，不得携带 `cid` 或其他 query，且不得发送 body。不得通过临时覆盖
@@ -188,7 +188,7 @@ rtk pnpm test:integration dev
 | GPL-3.0 与未来闭源/商业分发意图冲突 | 已验证许可证；产品意图未知 | Plan Gate 明确接受与披露；发布前法律复核 | 本 spec 不构成法律意见 |
 | AdGuard 商标与素材不能因源码 GPL 自动假定可用 | 合理风险，授权范围未核实 | 使用 ClearTube 独立品牌；M2 清点并替换产品标识 | 商店素材和翻译归属仍需逐项核实 |
 | 上游体量和复杂度显著增加 | 已验证 | 尽量配置/适配，不改内核；固定工具链；保持上游同步记录 | 构建时间、依赖供应链和维护成本增加 |
-| 上游默认网络服务可能不符合“无遥测”承诺 | 未知，必须审计 | M2 端点/默认状态/产物三层检查 | 仅静态扫描不能证明全部运行时行为 |
+| 上游默认网络服务可能不符合“无遥测”承诺 | M2 已审计并验证默认状态、端点策略、源码与构建产物 | 保留 M2 端点/默认状态/产物三层门禁 | 静态扫描不能替代真实浏览器运行时网络观测 |
 | YouTube 行为持续变化 | 已验证的领域事实 | fixture + 正文负向样本 + 时效性 smoke；fail-open | 真实广告样本不可完全确定复现 |
 | 锁定 release 落后于 master 修复 | 合理推断 | 基线稳定优先；后续单独同步并重跑全套验收 | 安全修复需建立持续跟踪流程 |
 | Edge target 仍是 MV2 | 已验证：`v5.4.3.1` 的 Edge 构建合并 `manifest_version: 2` 的 common manifest | M1 如实验证 Edge MV2，不把浏览器名等同于 MV3 | 若发布目标要求 Edge MV3，需要评估上游新版本或新增迁移里程碑 |
@@ -202,7 +202,7 @@ rtk pnpm test:integration dev
 | Plan Gate | 已批准 | 2026-07-14 | 用户明确回复“我批准”并要求继续 | Q1-Q5 均采用推荐 A |
 | M0 | 已验证（reviewer/verifier 修正） | 2026-07-14 | [`m0-green.txt`](evidence/m0-green.txt)、[`m0-negative.txt`](evidence/m0-negative.txt)、[`m1-red.txt`](evidence/m1-red.txt)、[`m1-gate-dry-run.txt`](evidence/m1-gate-dry-run.txt)、[`adguard-browser-extension.md`](../provenance/adguard-browser-extension.md) | 锁定 checkpoint 全树身份；修复错误分支诊断与 RTK 路径摘要污染；禁用 upstream push；补强 M1 差异、clean-worktree 与真实构建门禁 |
 | M1 | 已验证 | 2026-07-14 | [`m1-branch-red.txt`](evidence/m1-branch-red.txt)、[`m1-green.txt`](evidence/m1-green.txt) | `main` 从锁定 tag 派生；上游源码零差异；隔离 Node `22.14.0` / pnpm `10.7.1` 下 install/lint/test/Chrome MV3/Edge MV2 build 全部通过 |
-| M2 | reviewer 阻断项红测修订中（生产实现待修复/复验） | - | [`m2-red.txt`](evidence/m2-red.txt) | 既有实现通过过一次门禁，但 reviewer 发现 redirect、Diff-Path parser、schema 提交时序、流式上限/abort 与额外 HEAD 仍缺可信合同；本阶段只补红测，不标记已验证 |
+| M2 | 已验证（independent verifier / reviewer PASS） | 2026-07-15 | [`m2-green.txt`](evidence/m2-green.txt) | Node `22.14.0` / pnpm `10.7.1` 下 18/18 M2 门禁、lint、全量测试与 diff-check 通过；此前 reviewer findings 均已关闭；已验证不等于可发布 |
 | M3 | 未开始 | - | - | - |
 | M4 | 未开始 | - | - | - |
 | M5 | 未开始 | - | - | - |
@@ -217,7 +217,7 @@ rtk pnpm test:integration dev
 4. 先做本地可追溯 fork，不创建远端仓库、不 push、不发布。
 5. 锁定 `v5.4.3.1` / `bc9eba3677777bb76c320633c131477ff53afeb1`。
 
-M0 完成后，用户已明确授权执行 M1 工作树替换；M1 已按锁定 tag 完成。M2 已有生产实现，但 reviewer 复核发现上述安全与迁移合同缺口；当前回到红测阶段，修复和权威复跑尚未完成。
+M0 完成后，用户已明确授权执行 M1 工作树替换；M1 已按锁定 tag 完成。M2 生产实现与 reviewer 历史发现均已闭环，independent verifier 与 reviewer 最终结论均为 PASS；M2 已验证但不代表可发布。M3 尚未开始。
 
 ## M0 验收报告
 
@@ -280,3 +280,45 @@ rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules
 **范围外**：M1 未修改任何 `Extension/**`、`tools/**`、package/lockfile、LICENSE、AGENTS.md 或产品行为；未做品牌、隐私、遥测、YouTube 适配、集成测试、浏览器人工侧载、push、PR、发布或 M2 工作。
 
 **残余风险**：本机 Volta 2.0.2 虽接受 `--pnpm 10.7.1`，却仍解析全局 pnpm `10.17.1`，因此复跑依赖 `/tmp` 隔离 pnpm；`node_modules` 与 dev build 是 ignored 本地产物，不是可移植制品；单元测试和构建通过不等于浏览器人工行为、隐私边界或商店发布验收；Edge target 在该 tag 仍是 MV2。
+
+## M2 验收报告
+
+**成功标准**：在 Node `22.14.0` / pnpm `10.7.1` 下，隐私语义、端点策略、许可证清单、分发文档、源码与 Chrome MV3 / Edge MV2 产物扫描必须全部通过；两类目标必须真实构建且 manifest 版本正确；lint、全量测试与 diff-check 必须通过；reviewer 历史发现必须全部关闭，并取得 independent verifier 与 reviewer 的最终 PASS。达到这些标准只表示 M2 已验证，不表示产品可发布。
+
+**检查结果**
+
+| 检查 | 命令或证据来源 | 结果 |
+| --- | --- | --- |
+| 锁定工具链 | 下文 Volta wrapper 分别执行 `rtk node --version`、`rtk pnpm --version` | ✅ `v22.14.0`；`10.7.1` |
+| M2 完整门禁 | 下文 Volta wrapper 执行 `rtk bash scripts/acceptance/m2-privacy-and-license.sh` | ✅ exit 0；18/18 `M2 PASS`；包含 Chrome MV3 / Edge MV2 真实构建、manifest 校验以及源码/构建产物 scanner |
+| 隐私语义 | 下文 Volta wrapper 执行 `rtk pnpm exec vitest run tests/src/background/privacy` | ✅ 8 test files passed；98 passed、22 skipped |
+| 端点策略 | 下文 Volta wrapper 分别执行 endpoint fixture 与 `docs/network-endpoints.json` validator | ✅ fixture 与 product policy 均通过 |
+| 许可证清单 | M2 门禁的 production inventory 子检查 | ✅ 本地 pnpm store index 缺失时启用确定性 fallback；生成结果 `cmp` 通过；validator 接受 230 个 production package versions |
+| 静态质量 | 下文 Volta wrapper 执行 `rtk pnpm lint` | ✅ exit 0 |
+| 全量单元测试 | 下文 Volta wrapper 执行 `rtk pnpm test` | ✅ 124 test files passed、4 skipped；1251 tests passed、91 skipped（1342 total） |
+| 补丁格式 | `rtk proxy git diff --check` | ✅ exit 0 |
+| 独立复核 | independent verifier；reviewer final | ✅ `VERIFIED PASS`；`PASS`，此前 findings 全部关闭 |
+
+验收 checkpoint 为 `476947222`、`8e49d75c4`、`1c099566d`、`f3cb1cb9c`、`17e4d6da2`、`4002fc8a6`、`d3122a318`、`48bdf7bc2`。完整结构化收据见 [`m2-green.txt`](evidence/m2-green.txt)；该文件明确不是原始 stdout/stderr 日志。
+
+**复跑方式**：先创建唯一临时目录，在 Volta Node `22.14.0` 下安装隔离的 pnpm `10.7.1`，再将临时 pnpm bin 与 Volta Node bin 置于每条 Node/pnpm 命令的内层 PATH。`<toolchain-dir>` 必须替换为第一条命令输出的实际目录：
+
+```bash
+rtk mktemp -d /tmp/cleartube-m2-toolchain.XXXXXX
+rtk volta run --node 22.14.0 --no-pnpm rtk npm install --prefix <toolchain-dir> pnpm@10.7.1
+rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk node --version
+rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk pnpm --version
+rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk pnpm exec vitest run tests/src/background/privacy
+rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk node scripts/acceptance/fixtures/validate-m2-network-endpoints.mjs scripts/acceptance/fixtures/m2-network-endpoints.valid.json
+rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk node scripts/acceptance/fixtures/validate-m2-network-endpoints.mjs docs/network-endpoints.json
+rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk bash scripts/acceptance/m2-privacy-and-license.sh
+rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk pnpm lint
+rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=<toolchain-dir>/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk pnpm test
+rtk proxy git diff --check
+```
+
+版本必须精确输出 `v22.14.0` 与 `10.7.1`；M2 脚本必须 exit 0、报告 18/18 检查通过并输出 `M2 PASS: privacy, endpoint, build artifact, and license policy verified`，其余命令也必须 exit 0。
+
+**范围外**：M2 未做 ClearTube 产品壳或视觉重设计，未加入 YouTube 私有选择器，未开始 M3/M4/M5，未以真实浏览器网络抓包替代后续运行时验收，未创建远端 fork，未 push、创建 PR、生成商店包或发布，也未给出法律或商标许可结论。
+
+**残余风险**：浏览器标准 `fetch` 不暴露请求前 DNS 解析结果，DNS rebinding 仍未被前置阻断；当前机器的 pnpm 本地 store index 缺失，许可证清单依赖已验证的 lockfile + installed manifests 确定性 fallback；源码与构建产物静态扫描不能证明真实浏览器中的全部网络行为；GPL-3.0 履约、第三方素材和 ClearTube / AdGuard 商标仍须在发布前由法律与品牌责任人复核。因此 M2 已验证不等于可发布。

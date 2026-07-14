@@ -45,8 +45,14 @@ import {
     NEWLINE_CHAR_REGEX,
     PAGE_STATISTIC_KEY,
     RULES_LIMITS_KEY,
+    HIT_STATISTIC_KEY,
+    LAST_NOTIFICATION_TIME_KEY,
+    SB_LRU_CACHE_KEY,
+    SB_SUSPENDED_CACHE_KEY,
     SCHEMA_VERSION_KEY,
     SEPARATE_ANNOYANCE_FILTER_IDS,
+    TELEMETRY_SYNTHETIC_ID_KEY,
+    VIEWED_NOTIFICATIONS_KEY,
 } from '../../../common/constants';
 import {
     appearanceValidator,
@@ -54,11 +60,11 @@ import {
     pageStatsValidator,
     SchemaPreprocessor,
     SettingOption,
+    settingsValidator,
 } from '../../schema';
 import { type RunInfo } from '../../utils/run-info';
 import { IDBUtils } from '../../utils/indexed-db';
-import { defaultSettings } from '../../../common/settings';
-import { InstallApi } from '../install';
+import { applyPrivacySettings, defaultSettings } from '../../../common/settings';
 import { PopupStatsCategories } from '../page-stats';
 import { HybridStorage } from '../../storages/hybrid-storage';
 
@@ -78,6 +84,9 @@ import { FilterListPreprocessor } from './assets/preprocessor/preprocessor';
  * browser.storage, to make sure that the application runs on the latest schema.
  */
 export class UpdateApi {
+    /** Schema that introduced the fork privacy cleanup. */
+    private static readonly PRIVACY_CLEANUP_SCHEMA_VERSION = 15;
+
     private static readonly schemaMigrationMap: Record<string, () => Promise<void>> = {
         '0': UpdateApi.migrateFromV0toV1,
         '1': UpdateApi.migrateFromV1toV2,
@@ -93,36 +102,38 @@ export class UpdateApi {
         '11': UpdateApi.migrateFromV11toV12,
         '12': UpdateApi.migrateFromV12toV13,
         '13': UpdateApi.migrateFromV13toV14,
+        '14': UpdateApi.migrateFromV14toV15,
     };
 
     /**
      * Runs app updates depends on previous and current data schema.
      *
      * @param runInfo Info about extension start up.
-     * @param runInfo.clientId Client id.
      * @param runInfo.currentAppVersion Current extension version.
      * @param runInfo.currentSchemaVersion Current data schema version.
      * @param runInfo.previousSchemaVersion Previous data schema version.
      */
     public static async update({
-        clientId,
         currentAppVersion,
         currentSchemaVersion,
         previousSchemaVersion,
     }: RunInfo): Promise<void> {
-        // check clientId existence
-        if (clientId) {
-            await browserStorage.set(CLIENT_ID_KEY, clientId);
-        } else {
-            await browserStorage.set(CLIENT_ID_KEY, InstallApi.genClientId());
+        if (previousSchemaVersion < UpdateApi.PRIVACY_CLEANUP_SCHEMA_VERSION
+            && currentSchemaVersion >= UpdateApi.PRIVACY_CLEANUP_SCHEMA_VERSION) {
+            // Privacy cleanup is independent from settings parsing so an older
+            // malformed migration cannot strand identifiers or caches on disk.
+            await UpdateApi.cleanupPrivacyState();
         }
 
-        // set actual schema and app version
+        const migrationsSucceeded = await UpdateApi.runMigrations(currentSchemaVersion, previousSchemaVersion);
+        if (!migrationsSucceeded) {
+            return;
+        }
+
+        // A failed upgrade must leave the previous versions intact so the next
+        // background start can retry the same migration chain.
         await browserStorage.set(SCHEMA_VERSION_KEY, currentSchemaVersion);
         await browserStorage.set(APP_VERSION_KEY, currentAppVersion);
-
-        // run migrations, if they needed.
-        await UpdateApi.runMigrations(currentSchemaVersion, previousSchemaVersion);
     }
 
     /**
@@ -130,11 +141,13 @@ export class UpdateApi {
      *
      * @param currentSchemaVersion Current data schema version.
      * @param previousSchemaVersion Previous data schema version.
+     *
+     * @returns True when every required migration succeeds.
      */
     private static async runMigrations(
         currentSchemaVersion: number,
         previousSchemaVersion: number,
-    ): Promise<void> {
+    ): Promise<boolean> {
         try {
             // if schema version changes, process migration
             for (let schema = previousSchemaVersion; schema < currentSchemaVersion; schema += 1) {
@@ -148,10 +161,12 @@ export class UpdateApi {
                 // eslint-disable-next-line no-await-in-loop
                 await UpdateApi.runSchemaMigration(schemaMigrationAction, schema, schema + 1);
             }
+            return true;
         } catch (e) {
             logger.error('[ext.UpdateApi.runMigrations]: error while migrate:', getZodErrorMessage(e));
             logger.info('[ext.UpdateApi.runMigrations]: Reset settings...');
             await browserStorage.set(ADGUARD_SETTINGS_KEY, defaultSettings);
+            return false;
         }
     }
 
@@ -213,6 +228,35 @@ export class UpdateApi {
 
         return value;
     };
+
+    /**
+     * Removes identifiers and caches owned by remote capabilities disabled in
+     * the fork while preserving filter data and browser-native update state.
+     * This is idempotent because it runs before the migration chain and again
+     * inside the v14-to-v15 migration.
+     */
+    private static async cleanupPrivacyState(): Promise<void> {
+        await browserStorage.removeMultiple([
+            CLIENT_ID_KEY,
+            TELEMETRY_SYNTHETIC_ID_KEY,
+            'ab_test_manager.variants',
+            HIT_STATISTIC_KEY,
+            SB_LRU_CACHE_KEY,
+            SB_SUSPENDED_CACHE_KEY,
+            VIEWED_NOTIFICATIONS_KEY,
+            LAST_NOTIFICATION_TIME_KEY,
+        ]);
+    }
+
+    /**
+     * Applies disabled-by-default privacy settings for schema v15.
+     */
+    private static async migrateFromV14toV15(): Promise<void> {
+        await UpdateApi.cleanupPrivacyState();
+
+        const settings = settingsValidator.parse(await browserStorage.get(ADGUARD_SETTINGS_KEY));
+        await browserStorage.set(ADGUARD_SETTINGS_KEY, applyPrivacySettings(settings));
+    }
 
     /**
      * Run data migration from schema v13 to schema v14.

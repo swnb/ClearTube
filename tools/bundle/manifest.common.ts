@@ -23,7 +23,6 @@ import {
     SUBSCRIBE_OUTPUT,
     IMPORT_CONFIGURATION_OUTPUT,
     IMPORT_CONFIGURATION_HOSTNAMES,
-    THANKYOU_OUTPUT,
 } from '../../constants';
 
 export const commonManifest = {
@@ -73,18 +72,6 @@ export const commonManifest = {
             ],
             'match_about_blank': false,
             'run_at': 'document_end',
-        },
-        {
-            'all_frames': false,
-            'js': [
-                `${THANKYOU_OUTPUT}.js`,
-            ],
-            'matches': [
-                '*://*.adguard.com/*/thankyou.html*',
-                '*://*.adguard.info/*/thankyou.html*',
-                '*://*.adguard.app/*/thankyou.html*',
-            ],
-            'run_at': 'document_start',
         },
         {
             'all_frames': false,

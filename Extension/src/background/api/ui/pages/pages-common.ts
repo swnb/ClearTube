@@ -36,19 +36,17 @@ import {
     ForwardFrom,
     type ForwardParams,
 } from '../../../../common/forward';
-import { UrlUtils } from '../../../utils/url';
-import { groupStateStorage, settingsStorage } from '../../../storages';
+import { settingsStorage } from '../../../storages';
 import { SettingOption } from '../../../schema';
 import { BrowserUtils } from '../../../utils/browser-utils';
 import {
     AntiBannerFiltersId,
-    AntibannerGroupsId,
     CHROME_EXTENSIONS_SETTINGS_URL,
     FILTERING_LOG_WINDOW_STATE_KEY,
 } from '../../../../common/constants';
 import { WindowsApi, TabsApi } from '../../../../common/api/extension';
 import { Prefs } from '../../../prefs';
-import { CustomFilterApi, FiltersApi } from '../../filters';
+import { FiltersApi } from '../../filters';
 import {
     FILTERING_LOG_OUTPUT,
     POST_INSTALL_OUTPUT,
@@ -332,12 +330,12 @@ export abstract class PagesApiCommon {
      * Creates an url with settings in query parameters needed for issue reporting.
      * Query parameters are described here: https://github.com/AdguardTeam/ReportsWebApp.
      *
-     * @param siteUrl Target site url.
+     * @param _siteUrl Target site URL. Deliberately omitted from the external report.
      * @param from UI which user is forwarded from.
      *
      * @returns Issue report url.
      */
-    public async getIssueReportUrl(siteUrl: string, from: ForwardFrom): Promise<string> {
+    public async getIssueReportUrl(_siteUrl: string, from: ForwardFrom): Promise<string> {
         let browserName = UserAgent.browserName;
         let browserDetails: string | undefined;
 
@@ -367,7 +365,6 @@ export abstract class PagesApiCommon {
             product_type: PagesApiCommon.PRODUCT_TYPE,
             'ext.manifest_version': encodeURIComponent(manifestDetails.manifest_version),
             product_version: encodeURIComponent(productVersion),
-            url: encodeURIComponent(siteUrl),
         };
 
         const systemInfo = await UserAgent.getSystemInfo();
@@ -385,17 +382,6 @@ export abstract class PagesApiCommon {
 
         if (commonFilterIds.length > 0) {
             params.regular_filters = encodeURIComponent(commonFilterIds.join(','));
-        }
-
-        const isCustomFiltersEnabled = groupStateStorage.get(AntibannerGroupsId.CustomFiltersGroupId)?.enabled;
-        if (isCustomFiltersEnabled && this.shouldCustomFiltersUrls()) {
-            const customFilterEntries = CustomFilterApi.getFiltersData()
-                .filter(({ enabled }) => enabled)
-                .map(({ title, customUrl }) => `${title} (url: ${UrlUtils.trimFilterFilepath(customUrl)})`);
-
-            if (customFilterEntries.length > 0) {
-                params.custom_filters = encodeURIComponent(customFilterEntries.join(','));
-            }
         }
 
         const filtersLastUpdate = await FilterUpdateService.getLastUpdateTimeMs();
@@ -438,25 +424,13 @@ export abstract class PagesApiCommon {
     /**
      * Opens site report page.
      *
-     * @param siteUrl Target site url.
-     * @param from UI which user is forwarded from.
+     * @param _siteUrl Target site URL.
+     * @param _from UI which requested the report.
      */
-    public static async openSiteReportPage(siteUrl: string, from: ForwardFrom): Promise<void> {
-        const domain = UrlUtils.getDomainName(siteUrl);
-
-        if (!domain) {
-            return;
-        }
-
-        const punycodeDomain = UrlUtils.toPunyCode(domain);
-
-        await browser.tabs.create({
-            url: Forward.get({
-                from,
-                action: ForwardAction.SiteReport,
-                domain: encodeURIComponent(punycodeDomain),
-            }),
-        });
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- The disabled reporting API stays compatible.
+    public static async openSiteReportPage(_siteUrl: string, _from: ForwardFrom): Promise<void> {
+        // External site reporting is disabled until the fork has an approved
+        // local workflow that cannot disclose browsing history.
     }
 
     /**

@@ -55,7 +55,7 @@ describe('getCtaByOs', () => {
 
         expect(result.text).toBe('options_desktop_app_promo_button_mac');
         expect(result.url).toContain('desktop_app_promo_mac');
-        expect(result.url).toContain('forward.html');
+        expect(result.url).toMatch(/^about:blank/);
     });
 
     it('should return Windows CTA when UserAgent.isWindows is true', async () => {

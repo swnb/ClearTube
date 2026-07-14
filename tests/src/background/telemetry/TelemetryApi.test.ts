@@ -17,115 +17,25 @@
  * You should have received a copy of the GNU General Public License
  * along with AdGuard Browser Extension. If not, see <http://www.gnu.org/licenses/>.
  */
+
 import {
-    beforeEach,
     describe,
     expect,
     test,
     vi,
 } from 'vitest';
 
-import {
-    TelemetryEventName,
-    TelemetryScreenName,
-    Theme,
-    type TelemetryApiEventData,
-} from '../../../../Extension/src/background/services';
-import { TelemetryApi } from '../../../../Extension/src/background/api';
+import { TelemetryApi } from '../../../../Extension/src/background/api/TelemetryApi';
 
-describe('TelemetryApi', () => {
-    let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
+describe('Telemetry API disabled policy', () => {
+    test('discards events and returns no experiment assignments without fetch', async () => {
+        const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
-    const createBaseEventData = (): Omit<TelemetryApiEventData, 'pageview' | 'event'> => ({
-        synthetic_id: 'abc12345',
-        app_type: 'EXTENSION',
-        version: '5.0.0',
-        user_agent: {
-            os: {
-                name: 'macOS',
-                platform: 'x86-64',
-                version: '14.0.0',
-            },
-            browser: {
-                name: 'Chrome',
-                version: '120.0.0',
-            },
-        },
-        props: {
-            app_locale: 'en-US',
-            system_locale: 'en-US',
-            theme: Theme.Light,
-            update_interval: null,
-        },
-    });
+        await TelemetryApi.sendEvent({} as never);
+        const response = await TelemetryApi.sendSessionStart({} as never);
 
-    beforeEach(() => {
-        vi.clearAllMocks();
-
-        fetchMock = vi.fn<typeof fetch>();
-        global.fetch = fetchMock;
-    });
-
-    describe('sendEvent', () => {
-        test('sends POST request to correct URL with proper headers', async () => {
-            fetchMock.mockResolvedValue(Response.json({
-                ok: true,
-                status: 200,
-            }));
-
-            const eventData: TelemetryApiEventData = {
-                ...createBaseEventData(),
-                event: {
-                    name: TelemetryEventName.CheckUpdatesClick,
-                    ref_name: TelemetryScreenName.MainPage,
-                },
-            };
-
-            await TelemetryApi.sendEvent(eventData);
-
-            expect(fetchMock).toHaveBeenCalledTimes(1);
-            expect(fetchMock).toHaveBeenCalledWith(
-                'https://telemetry.local/api/v1/event',
-                expect.objectContaining({
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify(eventData),
-                }),
-            );
-        });
-
-        test('handles HTTP error response', async () => {
-            fetchMock.mockResolvedValue(Response.json({
-                ok: false,
-                status: 500,
-            }));
-
-            const eventData: TelemetryApiEventData = {
-                ...createBaseEventData(),
-                event: {
-                    name: TelemetryEventName.CheckUpdatesClick,
-                    ref_name: TelemetryScreenName.MainPage,
-                },
-            };
-
-            await expect(TelemetryApi.sendEvent(eventData)).resolves.toBeUndefined();
-        });
-
-        test('handles network error', async () => {
-            fetchMock.mockRejectedValue(new Error('Network error'));
-
-            const eventData: TelemetryApiEventData = {
-                ...createBaseEventData(),
-                event: {
-                    name: TelemetryEventName.PauseClick,
-                    ref_name: TelemetryScreenName.MainPage,
-                },
-            };
-
-            await expect(TelemetryApi.sendEvent(eventData)).resolves.toBeUndefined();
-        });
+        expect(response).toStrictEqual({ versions: {} });
+        expect(fetchSpy).not.toHaveBeenCalled();
     });
 });
 
