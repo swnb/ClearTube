@@ -1,0 +1,23 @@
+命令：rtk bash scripts/acceptance/m0-repository-baseline.sh
+退出码：0
+日期：2026-07-14
+
+M0 PASS: branch=legacy/cleartube-prototype checkpoint=f1e4f836caca4841d84a839885e48f0490c0f053 tree=12b102c3e7ba7e29123071b052cce907f9060b9f legacy=bd5466c1bee94c578b635bfc78b59585a90f74ce fetch=https://github.com/AdguardTeam/AdguardBrowserExtension.git push=DISABLED tag=bc9eba3677777bb76c320633c131477ff53afeb1
+
+命令：rtk npm run check
+退出码：0
+日期：2026-07-14
+
+> node scripts/validate.mjs && node --test
+Validated manifest, 8 DNR rules, and referenced assets.
+✔ request rules never block googlevideo.com (0.882792ms)
+✔ third-party domain rules are scoped to YouTube initiators (0.43575ms)
+✔ all rules block a constrained resource type set (0.08425ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 59.139417
