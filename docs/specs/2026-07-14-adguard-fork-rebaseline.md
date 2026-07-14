@@ -1,6 +1,6 @@
 # 基于 AdGuard Browser Extension 重建 ClearTube Spec
 
-状态：M1 已验证；M2 未开始
+状态：M1 已验证；M2 红门禁已验证，生产实现未开始
 最后更新：2026-07-14
 工作目录：`/Users/asyncrustacean/projects/adblock`
 
@@ -140,6 +140,8 @@ rtk pnpm dev edge
 
 验收脚本必须基于审计生成的端点 allowlist，扫描源码与产物，并运行默认设置/升级状态测试；过滤列表数据更新与遥测、同步、上报分别判定，不得用字符串全禁代替语义审计。负向检查至少覆盖：关闭的能力在 service worker 重启后不能恢复启用，且诊断中不出现完整 URL 或页面正文。
 
+显式添加的自定义订阅只允许 HTTPS，并拒绝 userinfo、本地/私网/保留 IP literal、跨源或降级重定向、非过滤文本、超过 `20 * 1024 * 1024` 字节的响应和任何活动 `!#include`。20 MiB 上限高于仓库内已验证的最大内置列表（约 6.5 MiB），避免 5 MiB 门槛误伤合法列表；自定义订阅与允许同源 `Diff-Path` 的内置过滤更新必须分开处理。浏览器标准 `fetch` 不暴露请求前 DNS 解析结果，因此域名解析到私网和 DNS rebinding 不能用虚假的前置断言声称已解决，属于 M2 实现后的明确残余风险。
+
 ### M3：产品壳
 
 验收覆盖 manifest 品牌、中文/英文回退、本地图标、全局开关、当前站点停用、过滤列表状态、基础诊断、键盘操作和 popup/options 布局。负向检查：产品层不得直接绕过上游 service/policy 边界写 DNR 或内核状态。
@@ -184,7 +186,7 @@ rtk pnpm test:integration dev
 | Plan Gate | 已批准 | 2026-07-14 | 用户明确回复“我批准”并要求继续 | Q1-Q5 均采用推荐 A |
 | M0 | 已验证（reviewer/verifier 修正） | 2026-07-14 | [`m0-green.txt`](evidence/m0-green.txt)、[`m0-negative.txt`](evidence/m0-negative.txt)、[`m1-red.txt`](evidence/m1-red.txt)、[`m1-gate-dry-run.txt`](evidence/m1-gate-dry-run.txt)、[`adguard-browser-extension.md`](../provenance/adguard-browser-extension.md) | 锁定 checkpoint 全树身份；修复错误分支诊断与 RTK 路径摘要污染；禁用 upstream push；补强 M1 差异、clean-worktree 与真实构建门禁 |
 | M1 | 已验证 | 2026-07-14 | [`m1-branch-red.txt`](evidence/m1-branch-red.txt)、[`m1-green.txt`](evidence/m1-green.txt) | `main` 从锁定 tag 派生；上游源码零差异；隔离 Node `22.14.0` / pnpm `10.7.1` 下 install/lint/test/Chrome MV3/Edge MV2 build 全部通过 |
-| M2 | 未开始 | - | - | - |
+| M2 | 红门禁已验证（生产实现未开始） | 2026-07-14 | [`m2-red.txt`](evidence/m2-red.txt) | 隔离工具链下 exit 1；4 个检查组失败、37 个隐私断言失败；Chrome MV3/Edge MV2 构建与 GPL 保留通过 |
 | M3 | 未开始 | - | - | - |
 | M4 | 未开始 | - | - | - |
 | M5 | 未开始 | - | - | - |
