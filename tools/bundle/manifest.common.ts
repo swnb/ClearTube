@@ -72,13 +72,17 @@ export const commonManifest = {
             'match_about_blank': false,
             'run_at': 'document_end',
         },
-        {
+        // Chrome rejects content-script declarations with an empty `matches`
+        // array. An empty hostname allowlist intentionally disables the
+        // vendor-hosted configuration importer, so omit its declaration
+        // instead of emitting an invalid manifest or widening its access.
+        ...(IMPORT_CONFIGURATION_HOSTNAMES.length > 0 ? [{
             'all_frames': false,
             'js': [
                 `${IMPORT_CONFIGURATION_OUTPUT}.js`,
             ],
             'matches': IMPORT_CONFIGURATION_HOSTNAMES.map((hostname) => `*://${hostname}/*`),
             'run_at': 'document_end',
-        },
+        }] : []),
     ],
 };
