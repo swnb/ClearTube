@@ -1,8 +1,12 @@
 日期：2026-07-15
 分支：main
-M2 基线与当前 HEAD：440d441ecce782c6553ec6d51e780466a1c5a68b
+M2 基线：440d441ecce782c6553ec6d51e780466a1c5a68b
+当前 clean HEAD：7c9241c57d415bab6c8d3cf287a7969d7639da30
+状态：M3 committed-red reviewer 修正位于 dirty worktree，尚未提交；M3 生产实现尚未开始。
 
-隔离工具链 probe：
+本证据只记录 acceptance 资产修正，不声称 correction 已提交、M3 已实现、浏览器已验收或可发布。
+
+一、锁定工具链 fresh probe
 
 命令：
 rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=/tmp/cleartube-m2-toolchain.Sa1lNg/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk node --version
@@ -18,7 +22,7 @@ rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=/tmp/cleartube-m2-toolchain.
 输出：
 10.7.1
 
-脚本语法：
+二、验收资产语法与定向 lint
 
 命令：
 rtk bash -n scripts/acceptance/m3-product-shell.sh
@@ -26,15 +30,125 @@ rtk bash -n scripts/acceptance/m3-product-shell.sh
 退出码：0
 输出：空
 
-committed-red 开发模式：
+命令：
+rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=/tmp/cleartube-m2-toolchain.Sa1lNg/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk node --check scripts/acceptance/fixtures/m3-product-shell.mjs
+
+退出码：0
+输出：空
 
 命令：
-rtk env M3_ACCEPTANCE_ALLOW_DIRTY=1 bash scripts/acceptance/m3-product-shell.sh
+rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=/tmp/cleartube-m2-toolchain.Sa1lNg/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk pnpm exec eslint tests/src/pages/product-shell
 
-退出码：1
-输出：
-M3 FAIL: 缺少产品契约 fixture scripts/acceptance/fixtures/m3-product-shell.mjs；M3 实现尚未开始
+退出码：0
+输出：空
 
-结论：红门禁先通过 main、M2 祖先和 M3 未提交路径白名单，再因产品契约 fixture 尚未实现而清晰失败。fixture 检查位于 Node/pnpm 版本门禁、lint、全量测试与 Chrome MV3 / Edge MV2 build 之前，因此本次没有执行任何昂贵命令，也没有生成 M3 产品实现、测试或资源。
+边界验证：直接对 `scripts/acceptance/fixtures/m3-product-shell.mjs` 调用 typed ESLint 时，观察到非零退出，原因是现有 `tsconfig.eslint.json` 只枚举 M2 acceptance fixtures，不包含 M3 路径；这不是 JavaScript parser 或运行时错误。本任务禁止修改该配置，因此 gate 用上面的锁定 Node `--check` 验证 fixture，并在 source green 后以全仓 ESLint（只排除该 fixture）加完整 `pnpm lint:types` 保持生产/测试 lint 覆盖。
 
-默认模式仍严格要求 tracked/untracked 工作树 clean；`M3_ACCEPTANCE_ALLOW_DIRTY=1` 只用于建立红门禁，且不会绕过路径白名单。
+三、定向 Vitest 实际结果
+
+命令：
+rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=/tmp/cleartube-m2-toolchain.Sa1lNg/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk pnpm exec vitest run tests/src/pages/product-shell
+
+退出码：0
+关键输出：
+Test Files  4 passed (4)
+Tests       20 passed (20)
+
+覆盖范围：
+- MV2/MV3 PopupStore 全局 pause 调用 messenger.changeApplicationFilteringPaused。
+- MV2/MV3 当前站点 allowlist 调用 addAllowlistDomainForTabId，并锁定本地状态结果。
+- MV2/MV3 filter enable/disable 调用对应 messenger 方法，失败后回滚 enabled 状态。
+- popup tab 使用原生 button，覆盖 Tab 原生遍历、ArrowLeft、ArrowRight、Home、End 与焦点转移。
+- options skip-to-content 使用原生 button，并跳过 disabled 控件聚焦首个可用 checkbox。
+
+四、fixture source 真实产品差异 red
+
+命令：
+rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=/tmp/cleartube-m2-toolchain.Sa1lNg/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk node scripts/acceptance/fixtures/m3-product-shell.mjs source
+
+观察到的 RTK 退出码：126（非零）
+完整输出：
+M3 source FAIL: 19 contract violation(s)
+ - [en ClearTube identity] en.name must be ClearTube
+ - [en exact provenance disclosure] en.options_about_upstream_disclosure must use the approved exact disclosure
+ - [en user-visible vendor string boundary] en has 42 AdGuard messages outside the approved disclosure; sample keys: options_clipboard_permission_warning, options_filters_annoyances_consent_description, options_filters_annoyances_consent_filter_policy, popup_adguard_for_ios, popup_adguard_for_android, name, options_allowlist_desc, options_popup_import_error_required_privacy_permission, options_popup_version_update_title_text, options_popup_version_update_offer, popup_open_settings, popup_protection_button
+ - [zh_CN ClearTube identity] zh_CN.name must be ClearTube
+ - [zh_CN exact provenance disclosure] zh_CN.options_about_upstream_disclosure must use the approved exact disclosure
+ - [zh_CN user-visible vendor string boundary] zh_CN has 42 AdGuard messages outside the approved disclosure; sample keys: options_clipboard_permission_warning, options_filters_annoyances_consent_description, options_filters_annoyances_consent_filter_policy, popup_adguard_for_ios, popup_adguard_for_android, name, options_allowlist_desc, options_popup_import_error_required_privacy_permission, options_popup_version_update_title_text, options_popup_version_update_offer, popup_open_settings, popup_protection_button
+ - [en/zh_CN-only packaging] rspack still copies every source locale instead of only en and zh_CN
+ - [manifest identity and author source contract] manifest author must be omitted until an owner is approved
+ - [repo-native vector icon source] Extension/assets/icons/cleartube-mark.svg is missing
+ - [popup document title] popup title must be ClearTube
+ - [options favicon] options favicon must reference cleartube-mark.svg
+ - [product logo CSS] product logo CSS must reference cleartube-mark.svg
+ - [legacy logo references] page branding still references a legacy vendor logo asset
+ - [popup vendor promotions are absent from render entry] popup still renders vendor footer or promo notification
+ - [options rate promotion is absent from layout] options layout still renders rate promotion
+ - [options sidebar promotions are absent] options sidebar still renders rate/compare promotion
+ - [general options vendor promotions are absent] general options still renders vendor desktop/store promotion
+ - [About exact source disclosure] About must render options_about_upstream_disclosure
+ - [About unapproved URL boundary] About contains an unapproved external link
+
+同一次 source 执行中，以下合同已通过，未被缺少 cleartube-mark.svg 遮蔽：
+- 现有 12 个 PNG 均成功解析 signature、IHDR、IDAT、zlib 与 PNG filter。
+- PNG 均为 bit depth 8 RGBA、尺寸正确，且同时含透明、不透明和有效像素。
+- 19/38 两组 on/off/warning/loading/update-available 解码后像素 hash 各不相同。
+- popup/options 未直接调用 declarativeNetRequest、chrome.storage 或 browser.storage，未直接导入 background core。
+- PopupStore / SettingsStore messenger 流、键盘 source contract、原生 checkbox 和未新增未定义统计检查均通过。
+
+五、完整 dirty gate fresh 结果
+
+命令：
+rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=/tmp/cleartube-m2-toolchain.Sa1lNg/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk env M3_ACCEPTANCE_ALLOW_DIRTY=1 rtk bash scripts/acceptance/m3-product-shell.sh
+
+观察到的 RTK 退出码：126（非零）
+关键输出：
+M3 toolchain: node=v22.14.0 pnpm=10.7.1
+Test Files  4 passed (4)
+Tests       20 passed (20)
+M3 source FAIL: 19 contract violation(s)
+M3 FAIL: M3 源码产品契约未通过
+
+顺序判定：repo/branch/range/dirty 白名单和 acceptance commit 冻结检查先通过，随后精确工具链 probe 与定向 Vitest 通过，fixture source 因上述 19 项真实产品差异 red。输出中没有 pnpm lint、全量 pnpm test、Chrome MV3 build 或 Edge MV2 build 的启动记录，符合昂贵命令必须位于 source green 之后的合同。
+
+六、fixture build phase 只读自检
+
+未触发新构建，只对工作区已有的旧 `build/dev/chrome-mv3` 与 `build/dev/edge` 产物执行：
+
+命令：
+rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=/tmp/cleartube-m2-toolchain.Sa1lNg/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk node scripts/acceptance/fixtures/m3-product-shell.mjs build
+
+观察到的 RTK 退出码：126（非零）
+完整输出：
+M3 build FAIL: 3 contract violation(s)
+ - [Chrome MV3 build contract] build/dev/chrome-mv3 locales: en.name must be ClearTube
+ - [Edge MV2 build contract] build/dev/edge locales: en.name must be ClearTube
+ - [independent browser QA evidence] ENOENT: no such file or directory, open '/Users/asyncrustacean/projects/adblock/docs/specs/evidence/m3-browser-qa.json'
+
+此检查证明 build phase 能解析仓库真实的 `pages/popup.html` / `pages/options.html` manifest 入口，并会要求独立浏览器证据；旧产物 red 不作为 M3 build 验收结果，也不替代 source green 后的 fresh build。
+
+七、提交冻结与浏览器证据边界
+
+- `7c9241c57d415bab6c8d3cf287a7969d7639da30` 固定为第一个 acceptance-only commit。
+- 当前 dirty 修正预期成为第二个 acceptance-only commit，必须同时包含 gate、fixture 与 tests/src/pages/product-shell/**。
+- 第二个 acceptance commit 后，任何 commit 或 dirty worktree 再修改这些 acceptance executable 都必须失败；production commit 不得混入 acceptance executable。
+- package.json、pnpm-lock.yaml、provenance、messenger、background、过滤内核及宽泛 components/styles glob 不在 M3 白名单。
+- fixture build 要求独立 verifier 生成 docs/specs/evidence/m3-browser-qa.json 与真实 PNG 截图；本 red checkpoint 未创建或伪造浏览器 evidence。
+
+八、diff-check 与工作区范围
+
+命令：
+rtk proxy git diff --check
+
+退出码：0
+输出：空
+
+工作区仅包含以下授权路径：
+- docs/specs/2026-07-14-adguard-fork-rebaseline.md
+- docs/specs/evidence/m3-red.txt
+- scripts/acceptance/m3-product-shell.sh
+- scripts/acceptance/fixtures/m3-product-shell.mjs
+- tests/src/pages/product-shell/keyboard-contract.test.tsx
+- tests/src/pages/product-shell/store-flows.test.ts
+
+结论：本轮 red 来自当前 AdGuard 产品壳与 ClearTube 合同的 19 项可观察差异，不再来自缺失 fixture、ambient 工具链或未运行的占位测试。correction 仍未提交，M3 生产实现仍未开始。

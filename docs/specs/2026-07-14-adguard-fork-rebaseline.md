@@ -172,20 +172,26 @@ Reviewer 复核历史发现（2026-07-14；以下均已在 M2 最终门禁前关
 
 | 契约 | Source fixture | Build fixture / 行为验收 |
 | --- | --- | --- |
-| 分支与范围 | `main` 包含 M2 基线 `440d441ecce782c6553ec6d51e780466a1c5a68b`；逐 commit 与最终 diff 仅含 M3 白名单 | 默认要求 tracked/untracked clean；`M3_ACCEPTANCE_ALLOW_DIRTY=1` 只供 committed-red 开发且仍执行路径白名单 |
+| 分支与范围 | `main` 包含 M2 基线 `440d441ecce782c6553ec6d51e780466a1c5a68b`；逐 commit 与最终 diff 仅含精确 M3 白名单 | M2 后前两个且仅前两个 acceptance commit 位于提交序列前缀；不得混入 production，第二个提交后 gate/fixture/定向测试冻结；默认要求 clean |
 | 品牌与来源 | manifest、popup/options、About 的产品身份为 ClearTube；源码 GPL 版权头不改写 | 用户可见 `AdGuard` 只允许出现在精确的“基于 AdGuard Browser Extension”来源披露和真实第三方名称中 |
 | Locale | `en` 与 `zh_CN` key 集一致；英文为 base locale | 产物只打包已审定的英文与简体中文，其他 UI 语言回退英文，不得继续显示旧 AdGuard 产品文案 |
 | Manifest | author 只能省略或使用以后明确批准的主体；popup/options 入口保留 | Chrome manifest 为 MV3、Edge 为 MV2；名称、描述、locale、图标与入口可解析 |
-| 图标与 logo | 使用原创或权属已确认的 ClearTube 矢量源；legacy 资产权属未知，本里程碑不得直接复用 | 16/128 主图标及 19/38 on/off/warning/loading/update 多状态 PNG 存在、尺寸正确且不含 AdGuard 标识 |
+| 图标与 logo | `Extension/assets/icons/cleartube-mark.svg` 是 repo-native 主源；legacy 资产权属未知，本里程碑不得直接复用 | 16/128 主图标及 19/38 on/off/warning/loading/update 多状态 PNG 必须是 bit depth 8 RGBA；解析 IHDR/IDAT 与 PNG filter 后验证尺寸、透明/不透明/有效像素，且同尺寸状态像素 hash 各不相同 |
 | Vendor promo | popup footer/CTA、options compare/desktop/rate promo 不再展示 AdGuard 产品或死链接 | popup/options 产物不得出现可见 vendor promo 或 `about:blank` 外链 |
-| 全局与站点动作 | 保留 PopupStore → messenger 的全局暂停和当前站点 allowlist 流程 | 契约测试证明成功、失败和过渡反馈；产品层不直接改状态后端 |
-| 列表状态 | 保留 SettingsStore → messenger 的过滤列表读取、版本/更新时间和启停流程 | 契约测试覆盖列表状态、启停与失败回滚；不修改过滤内核 |
+| 全局与站点动作 | 保留 PopupStore → messenger 的全局暂停和当前站点 allowlist 流程 | 定向 Vitest 实际调用现有 store，证明 messenger 调用与本地状态结果；产品层不直接改状态后端 |
+| 列表状态 | 保留 SettingsStore → messenger 的过滤列表读取、版本/更新时间和启停流程 | MV2/MV3 定向 Vitest 覆盖 enable/disable messenger 调用与失败回滚；不修改过滤内核 |
 | 基础诊断 | About 保留本地 app/lib 版本；popup 保留过滤日志入口 | 不新增未经批准的网络诊断或完整 URL/页面正文输出 |
 | 边界负测 | popup/options 禁止直接 DNR 更新、storage write、background core 写入或 messenger 协议改动 | 任一禁止模式或禁止路径必须清晰 `M3 FAIL` |
-| 键盘与布局 | 原生 button/checkbox、tab 方向键、焦点和 skip-link 契约保留 | Chrome MV3 popup/options 及 Edge MV2 options 完成人工键盘与布局验收 |
-| 工具链与构建 | fixture 的 `source` phase 必须先于昂贵命令 | Node `22.14.0`、pnpm `10.7.1` 下 lint、全量 test、Chrome MV3/Edge MV2 build 后运行 `build` phase |
+| 键盘与布局 | 原生 button/checkbox、Tab 原生遍历、ArrowLeft/ArrowRight/Home/End、焦点和 skip-link 契约由定向 Vitest 锁定 | Chrome MV3 与 Edge MV2 的 popup/options 仍须由独立 verifier 做真实键盘、viewport、console/network 与截图验收；静态 fixture 不替代浏览器证据 |
+| 工具链与构建 | repo/range/clean → Node/pnpm 精确 probe → 定向 Vitest → fixture `source`；只有 source green 才运行昂贵命令 | Node `22.14.0`、pnpm `10.7.1` 下 lint、全量 test、Chrome MV3/Edge MV2 build 后运行 fixture `build`，并解析独立浏览器证据 |
 
-门禁入口为 `rtk bash scripts/acceptance/m3-product-shell.sh`。当前 committed-red 前置故意不创建 `scripts/acceptance/fixtures/m3-product-shell.mjs`，因此脚本必须在 lint/test/build 前清晰失败；这证明门禁先于实现存在，不代表 M3 已实现。
+门禁入口为 `rtk bash scripts/acceptance/m3-product-shell.sh`。M2 后的提交序列必须以两个 acceptance-only commit 开头：第一个固定为 `7c9241c57d415bab6c8d3cf287a7969d7639da30`，第二个必须同时提交 gate 修正、完整 fixture 与 `tests/src/pages/product-shell/**`；其后任何 commit 或 dirty worktree 再修改这些 acceptance executable 都必须失败。第二个提交形成前，`M3_ACCEPTANCE_ALLOW_DIRTY=1` 仅允许当前 acceptance 修正和 M3 文档证据，不得混入 production。
+
+当前修正工作树已包含实际 fixture，不再以“缺 fixture”自证 red。锁定工具链 probe 与定向 Vitest 先通过，fixture `source` 随后聚合报告现有 AdGuard/ClearTube 的真实 locale、manifest、图标、页面品牌、vendor promo 与 About 差异，并在全量 lint/test/build 前失败；这证明 red 来自产品合同，不代表 M3 已实现。
+
+仓库的 typed ESLint project 当前只显式枚举已纳入的 M2 acceptance `.mjs`，且 M3 不得修改 `tsconfig.eslint.json`。因此 gate 先用锁定 Node `--check` 验证自包含 M3 fixture；source green 后的全量 lint 以与 `lint:code` 相同的 ESLint 参数扫描全仓，只排除该 fixture，再完整运行 `pnpm lint:types`。这不会跳过任何 production 或 test 文件，也避免把 TypeScript project 配置边界误报为 fixture 语法错误。
+
+M3 green 还必须由独立 verifier 生成 `docs/specs/evidence/m3-browser-qa.json` 和 `docs/specs/evidence/m3-browser-qa/*.png`。fixture `build` 解析的 schema 固定为：顶层 `schema_version: 1`、`verifier: "independent"`、ISO `captured_at`，以及精确的 `targets.chrome_mv3` / `targets.edge_mv2`；每个 target 必须包含 `browser_version`、32 位 extension `extension_id`、`popup` / `options` 的正整数 viewport、`keyboard_steps[{ key, expected, actual, passed: true }]`、仓库内 screenshot path，并包含数组形式的 `console_findings` / `network_findings`。每个 target 的步骤集合必须覆盖 Tab、ArrowLeft、ArrowRight、Home、End，截图必须是真实非空 PNG。当前 red checkpoint 不创建或伪造这些浏览器证据。
 
 ### M4：YouTube
 
@@ -228,7 +234,7 @@ rtk pnpm test:integration dev
 | M0 | 已验证（reviewer/verifier 修正） | 2026-07-14 | [`m0-green.txt`](evidence/m0-green.txt)、[`m0-negative.txt`](evidence/m0-negative.txt)、[`m1-red.txt`](evidence/m1-red.txt)、[`m1-gate-dry-run.txt`](evidence/m1-gate-dry-run.txt)、[`adguard-browser-extension.md`](../provenance/adguard-browser-extension.md) | 锁定 checkpoint 全树身份；修复错误分支诊断与 RTK 路径摘要污染；禁用 upstream push；补强 M1 差异、clean-worktree 与真实构建门禁 |
 | M1 | 已验证 | 2026-07-14 | [`m1-branch-red.txt`](evidence/m1-branch-red.txt)、[`m1-green.txt`](evidence/m1-green.txt) | `main` 从锁定 tag 派生；上游源码零差异；隔离 Node `22.14.0` / pnpm `10.7.1` 下 install/lint/test/Chrome MV3/Edge MV2 build 全部通过 |
 | M2 | 已验证（independent verifier / reviewer PASS） | 2026-07-15 | [`m2-green.txt`](evidence/m2-green.txt) | Node `22.14.0` / pnpm `10.7.1` 下 18/18 M2 门禁、lint、全量测试与 diff-check 通过；此前 reviewer findings 均已关闭；已验证不等于可发布 |
-| M3 | 红门禁已建立（未实现） | 2026-07-15 | [`m3-red.txt`](evidence/m3-red.txt) | strict Bash 与路径边界已通过；产品契约 fixture 故意缺失，门禁在 lint/test/build 前清晰 red |
+| M3 | 红门禁已建立（未实现；待独立 reviewer 复审） | 2026-07-15 | [`m3-red.txt`](evidence/m3-red.txt) | 实际 fixture 与 20 项 MV2/MV3 定向测试已执行；gate 因 19 项真实 AdGuard/ClearTube 产品差异在 lint/test/build 前 red；第二个 acceptance-only checkpoint 待独立 reviewer 复审 |
 | M4 | 未开始 | - | - | - |
 | M5 | 未开始 | - | - | - |
 
@@ -242,7 +248,7 @@ rtk pnpm test:integration dev
 4. 先做本地可追溯 fork，不创建远端仓库、不 push、不发布。
 5. 锁定 `v5.4.3.1` / `bc9eba3677777bb76c320633c131477ff53afeb1`。
 
-M0 完成后，用户已明确授权执行 M1 工作树替换；M1 已按锁定 tag 完成。M2 生产实现与 reviewer 历史发现均已闭环，independent verifier 与 reviewer 最终结论均为 PASS；M2 已验证但不代表可发布。M3 尚未开始。
+M0 完成后，用户已明确授权执行 M1 工作树替换；M1 已按锁定 tag 完成。M2 生产实现与 reviewer 历史发现均已闭环，independent verifier 与 reviewer 最终结论均为 PASS；M2 已验证但不代表可发布。M3 生产实现尚未开始；第二个 acceptance-only checkpoint 待独立 reviewer 复审。
 
 ## M0 验收报告
 

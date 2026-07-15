@@ -1,0 +1,714 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { fileURLToPath } from 'node:url';
+
+const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
+const phase = process.argv[2];
+const failures = [];
+
+const SOURCE_DISCLOSURE = {
+    key: 'options_about_upstream_disclosure',
+    en: 'Based on AdGuard Browser Extension',
+    zh_CN: '\u57fa\u4e8e AdGuard Browser Extension',
+};
+
+const EXPECTED_ICONS = new Map([
+    ['on-16.png', 16],
+    ['on-128.png', 128],
+    ['on-19.png', 19],
+    ['off-19.png', 19],
+    ['warning-19.png', 19],
+    ['loading-19.png', 19],
+    ['update-available-19.png', 19],
+    ['on-38.png', 38],
+    ['off-38.png', 38],
+    ['warning-38.png', 38],
+    ['loading-38.png', 38],
+    ['update-available-38.png', 38],
+]);
+
+const PRODUCT_PAGE_ROOTS = [
+    'Extension/src/pages/popup',
+    'Extension/src/pages/options',
+];
+
+const resolveRepoPath = (relativePath) => path.join(repoRoot, relativePath);
+
+const assert = (condition, message) => {
+    if (!condition) {
+        throw new Error(message);
+    }
+};
+
+const readText = (relativePath) => fs.readFileSync(resolveRepoPath(relativePath), 'utf8');
+
+const readJson = (relativePath) => JSON.parse(readText(relativePath));
+
+const check = (name, callback) => {
+    try {
+        callback();
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        failures.push(`[${name}] ${message}`);
+    }
+};
+
+const listFiles = (relativeDirectory, predicate = () => true) => {
+    const absoluteDirectory = resolveRepoPath(relativeDirectory);
+    const result = [];
+
+    const visit = (directory) => {
+        for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+            const absolutePath = path.join(directory, entry.name);
+            if (entry.isDirectory()) {
+                visit(absolutePath);
+            } else if (entry.isFile() && predicate(absolutePath)) {
+                result.push(absolutePath);
+            }
+        }
+    };
+
+    visit(absoluteDirectory);
+    return result;
+};
+
+const relativeToRepo = (absolutePath) => path.relative(repoRoot, absolutePath).split(path.sep).join('/');
+
+const localeMessage = (messages, key) => {
+    const entry = messages[key];
+    return entry && typeof entry.message === 'string' ? entry.message : undefined;
+};
+
+const assertLocaleContract = (en, zhCN, context) => {
+    const enKeys = Object.keys(en).sort();
+    const zhKeys = Object.keys(zhCN).sort();
+    assert(
+        JSON.stringify(enKeys) === JSON.stringify(zhKeys),
+        `${context}: en and zh_CN locale key sets differ`,
+    );
+
+    for (const [locale, messages] of Object.entries({ en, zh_CN: zhCN })) {
+        assert(localeMessage(messages, 'name') === 'ClearTube', `${context}: ${locale}.name must be ClearTube`);
+        assert(
+            localeMessage(messages, 'short_name') === 'ClearTube',
+            `${context}: ${locale}.short_name must be ClearTube`,
+        );
+        assert(
+            localeMessage(messages, SOURCE_DISCLOSURE.key) === SOURCE_DISCLOSURE[locale],
+            `${context}: ${locale}.${SOURCE_DISCLOSURE.key} must use the approved exact disclosure`,
+        );
+
+        const vendorMessages = Object.entries(messages)
+            .filter(([, value]) => typeof value?.message === 'string' && /adguard/i.test(value.message));
+        assert(
+            vendorMessages.length === 1
+                && vendorMessages[0][0] === SOURCE_DISCLOSURE.key
+                && vendorMessages[0][1].message === SOURCE_DISCLOSURE[locale],
+            `${context}: ${locale} contains AdGuard outside the approved disclosure key/text: ${vendorMessages
+                .map(([key]) => key)
+                .join(', ')}`,
+        );
+    }
+};
+
+const paethPredictor = (left, above, upperLeft) => {
+    const prediction = left + above - upperLeft;
+    const leftDistance = Math.abs(prediction - left);
+    const aboveDistance = Math.abs(prediction - above);
+    const upperLeftDistance = Math.abs(prediction - upperLeft);
+
+    if (leftDistance <= aboveDistance && leftDistance <= upperLeftDistance) {
+        return left;
+    }
+    if (aboveDistance <= upperLeftDistance) {
+        return above;
+    }
+    return upperLeft;
+};
+
+const decodeRgbaPng = (absolutePath) => {
+    const buffer = fs.readFileSync(absolutePath);
+    const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    assert(buffer.subarray(0, 8).equals(signature), `${relativeToRepo(absolutePath)} is not a PNG`);
+
+    let offset = 8;
+    let width;
+    let height;
+    let bitDepth;
+    let colorType;
+    let interlace;
+    const idat = [];
+
+    while (offset < buffer.length) {
+        const length = buffer.readUInt32BE(offset);
+        const type = buffer.toString('ascii', offset + 4, offset + 8);
+        const dataStart = offset + 8;
+        const dataEnd = dataStart + length;
+        assert(dataEnd + 4 <= buffer.length, `${relativeToRepo(absolutePath)} has a truncated ${type} chunk`);
+
+        if (type === 'IHDR') {
+            width = buffer.readUInt32BE(dataStart);
+            height = buffer.readUInt32BE(dataStart + 4);
+            bitDepth = buffer[dataStart + 8];
+            colorType = buffer[dataStart + 9];
+            interlace = buffer[dataStart + 12];
+        } else if (type === 'IDAT') {
+            idat.push(buffer.subarray(dataStart, dataEnd));
+        } else if (type === 'IEND') {
+            break;
+        }
+
+        offset = dataEnd + 4;
+    }
+
+    assert(width && height, `${relativeToRepo(absolutePath)} is missing IHDR`);
+    assert(idat.length > 0, `${relativeToRepo(absolutePath)} is missing IDAT`);
+    assert(bitDepth === 8, `${relativeToRepo(absolutePath)} must use PNG bit depth 8`);
+    assert(colorType === 6, `${relativeToRepo(absolutePath)} must use RGBA PNG color type 6`);
+    assert(interlace === 0, `${relativeToRepo(absolutePath)} must be non-interlaced`);
+
+    const bytesPerPixel = 4;
+    const rowBytes = width * bytesPerPixel;
+    const inflated = zlib.inflateSync(Buffer.concat(idat));
+    assert(
+        inflated.length === height * (rowBytes + 1),
+        `${relativeToRepo(absolutePath)} has unexpected decompressed length`,
+    );
+
+    const pixels = Buffer.alloc(width * height * bytesPerPixel);
+    let inputOffset = 0;
+    for (let row = 0; row < height; row += 1) {
+        const filter = inflated[inputOffset];
+        inputOffset += 1;
+        assert(filter <= 4, `${relativeToRepo(absolutePath)} uses unsupported PNG filter ${filter}`);
+
+        const rowOffset = row * rowBytes;
+        for (let column = 0; column < rowBytes; column += 1) {
+            const raw = inflated[inputOffset + column];
+            const left = column >= bytesPerPixel ? pixels[rowOffset + column - bytesPerPixel] : 0;
+            const above = row > 0 ? pixels[rowOffset - rowBytes + column] : 0;
+            const upperLeft = row > 0 && column >= bytesPerPixel
+                ? pixels[rowOffset - rowBytes + column - bytesPerPixel]
+                : 0;
+            let reconstructed;
+
+            switch (filter) {
+                case 0:
+                    reconstructed = raw;
+                    break;
+                case 1:
+                    reconstructed = raw + left;
+                    break;
+                case 2:
+                    reconstructed = raw + above;
+                    break;
+                case 3:
+                    reconstructed = raw + Math.floor((left + above) / 2);
+                    break;
+                case 4:
+                    reconstructed = raw + paethPredictor(left, above, upperLeft);
+                    break;
+                default:
+                    reconstructed = raw;
+            }
+            pixels[rowOffset + column] = reconstructed & 0xff;
+        }
+        inputOffset += rowBytes;
+    }
+
+    let transparentPixels = 0;
+    let opaquePixels = 0;
+    let visiblePixels = 0;
+    for (let offsetIndex = 0; offsetIndex < pixels.length; offsetIndex += bytesPerPixel) {
+        const alpha = pixels[offsetIndex + 3];
+        if (alpha === 0) {
+            transparentPixels += 1;
+        }
+        if (alpha === 255) {
+            opaquePixels += 1;
+        }
+        if (alpha > 0) {
+            visiblePixels += 1;
+        }
+    }
+
+    assert(transparentPixels > 0, `${relativeToRepo(absolutePath)} must contain transparent pixels`);
+    assert(opaquePixels > 0, `${relativeToRepo(absolutePath)} must contain opaque pixels`);
+    assert(visiblePixels > 0, `${relativeToRepo(absolutePath)} has no visible pixels`);
+
+    return {
+        width,
+        height,
+        pixelHash: crypto.createHash('sha256').update(pixels).digest('hex'),
+    };
+};
+
+const assertIconSet = (relativeDirectory) => {
+    const hashesBySize = new Map();
+
+    for (const [fileName, expectedSize] of EXPECTED_ICONS) {
+        const absolutePath = resolveRepoPath(path.join(relativeDirectory, fileName));
+        assert(fs.existsSync(absolutePath), `${relativeDirectory}/${fileName} is missing`);
+        const decoded = decodeRgbaPng(absolutePath);
+        assert(
+            decoded.width === expectedSize && decoded.height === expectedSize,
+            `${relativeDirectory}/${fileName} must be ${expectedSize}x${expectedSize}`,
+        );
+
+        if (expectedSize === 19 || expectedSize === 38) {
+            const hashes = hashesBySize.get(expectedSize) ?? [];
+            hashes.push(decoded.pixelHash);
+            hashesBySize.set(expectedSize, hashes);
+        }
+    }
+
+    for (const [size, hashes] of hashesBySize) {
+        assert(
+            new Set(hashes).size === hashes.length,
+            `${relativeDirectory}: on/off/warning/loading/update ${size}px pixel hashes must all differ`,
+        );
+    }
+};
+
+const assertNoLegacyLogoReference = (relativePaths, context) => {
+    const references = relativePaths
+        .map((relativePath) => `${relativePath}\n${readText(relativePath)}`)
+        .join('\n');
+    assert(
+        !/logo(?:-dark|-shield)?\.svg|desktop-app-promo\.svg/i.test(references),
+        `${context} still references a legacy vendor logo asset`,
+    );
+};
+
+const isTypeOnlyImport = (clause) => {
+    const normalized = clause.trim();
+    if (normalized.startsWith('type ')) {
+        return true;
+    }
+    if (!normalized.startsWith('{') || !normalized.endsWith('}')) {
+        return false;
+    }
+    return normalized
+        .slice(1, -1)
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean)
+        .every((item) => item.startsWith('type '));
+};
+
+const assertProductBoundary = () => {
+    const sourceFiles = PRODUCT_PAGE_ROOTS.flatMap((root) => listFiles(
+        root,
+        (absolutePath) => /\.[cm]?[jt]sx?$/.test(absolutePath),
+    ));
+    const forbiddenCoreAliases = new Set([
+        'app',
+        'engine',
+        'filters-service',
+        'settings-service',
+        'network-api',
+        'settings-api',
+        'browser-action',
+        'icons-api',
+    ]);
+
+    for (const absolutePath of sourceFiles) {
+        const relativePath = relativeToRepo(absolutePath);
+        const source = fs.readFileSync(absolutePath, 'utf8');
+        for (const [pattern, label] of [
+            [/declarativeNetRequest/, 'declarativeNetRequest'],
+            [/\bchrome\.storage\b/, 'chrome.storage'],
+            [/\bbrowser\.storage\b/, 'browser.storage'],
+        ]) {
+            assert(!pattern.test(source), `${relativePath} directly uses ${label}`);
+        }
+
+        const importPattern = /^import\s+([\s\S]*?)\s+from\s+['"]([^'"]+)['"];?/gm;
+        for (const match of source.matchAll(importPattern)) {
+            const [, clause, specifier] = match;
+            const backgroundCoreImport = specifier.includes('/background/')
+                && !specifier.includes('/background/utils/')
+                && !isTypeOnlyImport(clause);
+            assert(!backgroundCoreImport, `${relativePath} directly imports background core module ${specifier}`);
+            assert(
+                !forbiddenCoreAliases.has(specifier),
+                `${relativePath} directly imports core alias ${specifier}`,
+            );
+        }
+    }
+};
+
+const assertSourcePhase = () => {
+    check('locale key parity', () => {
+        const en = readJson('Extension/_locales/en/messages.json');
+        const zhCN = readJson('Extension/_locales/zh_CN/messages.json');
+        assert(
+            JSON.stringify(Object.keys(en).sort()) === JSON.stringify(Object.keys(zhCN).sort()),
+            'source locales: en and zh_CN locale key sets differ',
+        );
+    });
+
+    for (const locale of ['en', 'zh_CN']) {
+        check(`${locale} ClearTube identity`, () => {
+            const messages = readJson(`Extension/_locales/${locale}/messages.json`);
+            assert(localeMessage(messages, 'name') === 'ClearTube', `${locale}.name must be ClearTube`);
+            assert(localeMessage(messages, 'short_name') === 'ClearTube', `${locale}.short_name must be ClearTube`);
+        });
+
+        check(`${locale} exact provenance disclosure`, () => {
+            const messages = readJson(`Extension/_locales/${locale}/messages.json`);
+            assert(
+                localeMessage(messages, SOURCE_DISCLOSURE.key) === SOURCE_DISCLOSURE[locale],
+                `${locale}.${SOURCE_DISCLOSURE.key} must use the approved exact disclosure`,
+            );
+        });
+
+        check(`${locale} user-visible vendor string boundary`, () => {
+            const messages = readJson(`Extension/_locales/${locale}/messages.json`);
+            const vendorMessages = Object.entries(messages)
+                .filter(([, value]) => typeof value?.message === 'string' && /adguard/i.test(value.message));
+            assert(
+                vendorMessages.length === 1
+                    && vendorMessages[0][0] === SOURCE_DISCLOSURE.key
+                    && vendorMessages[0][1].message === SOURCE_DISCLOSURE[locale],
+                `${locale} has ${vendorMessages.length} AdGuard messages outside the approved disclosure; sample keys: ${vendorMessages
+                    .map(([key]) => key)
+                    .slice(0, 12)
+                    .join(', ')}`,
+            );
+        });
+    }
+
+    check('en/zh_CN-only packaging', () => {
+        const bundleSource = readText('tools/bundle/rspack.common.ts');
+        assert(
+            !/from:\s*['"]_locales['"]/.test(bundleSource),
+            'rspack still copies every source locale instead of only en and zh_CN',
+        );
+        assert(/en/.test(bundleSource) && /zh_CN/.test(bundleSource), 'rspack locale packaging must name en and zh_CN');
+    });
+
+    check('English manifest fallback', () => {
+        assert(/default_locale['"]?:\s*['"]en['"]/.test(readText('tools/bundle/manifest.common.ts')), 'default_locale must be en');
+    });
+
+    check('manifest identity and author source contract', () => {
+        const commonManifest = readText('tools/bundle/manifest.common.ts');
+        assert(!/['"]author['"]\s*:/.test(commonManifest), 'manifest author must be omitted until an owner is approved');
+        assert(/['"]name['"]\s*:\s*['"]__MSG_name__['"]/.test(commonManifest), 'manifest name must resolve through locale');
+        assert(/['"]short_name['"]\s*:\s*['"]__MSG_short_name__['"]/.test(commonManifest), 'manifest short_name must resolve through locale');
+    });
+
+    check('manifest icon source paths', () => {
+        const commonManifest = readText('tools/bundle/manifest.common.ts');
+        assert(/['"]16['"]\s*:\s*['"]assets\/icons\/on-16\.png['"]/.test(commonManifest), 'manifest 16px icon path is wrong');
+        assert(/['"]128['"]\s*:\s*['"]assets\/icons\/on-128\.png['"]/.test(commonManifest), 'manifest 128px icon path is wrong');
+    });
+
+    check('Chrome MV3 source entries', () => {
+        const chromeMv3Manifest = readText('tools/bundle/chrome-mv3/manifest.chrome.mv3.ts');
+        assert(/manifest_version['"]?\s*:\s*3/.test(chromeMv3Manifest), 'Chrome MV3 source manifest must declare version 3');
+        assert(/default_popup/.test(chromeMv3Manifest) && /options_page/.test(chromeMv3Manifest), 'Chrome MV3 popup/options entries are missing');
+    });
+
+    check('Edge MV2 source entries', () => {
+        const edgeManifest = readText('tools/bundle/edge/manifest.edge.ts');
+        assert(/browser_action/.test(edgeManifest) && /default_popup/.test(edgeManifest) && /options_page/.test(edgeManifest), 'Edge MV2 popup/options entries are missing');
+    });
+
+    check('repo-native vector icon source', () => {
+        const vectorPath = resolveRepoPath('Extension/assets/icons/cleartube-mark.svg');
+        assert(fs.existsSync(vectorPath), 'Extension/assets/icons/cleartube-mark.svg is missing');
+        assert(fs.lstatSync(vectorPath).isFile() && !fs.lstatSync(vectorPath).isSymbolicLink(), 'cleartube-mark.svg must be a repo-native regular file');
+        const vector = fs.readFileSync(vectorPath, 'utf8');
+        assert(/<svg\b/.test(vector) && /viewBox=/.test(vector), 'cleartube-mark.svg must be a viewBox-based SVG');
+        assert(!/adguard|https?:|data:/i.test(vector), 'cleartube-mark.svg contains vendor or external embedded content');
+    });
+
+    check('raster icon pixels and state hashes', () => {
+        assertIconSet('Extension/assets/icons');
+    });
+
+    check('popup document title', () => {
+        const popupHtml = readText('Extension/pages/popup/index.html');
+        assert(/<title>ClearTube<\/title>/.test(popupHtml), 'popup title must be ClearTube');
+    });
+
+    check('options favicon', () => {
+        const optionsHtml = readText('Extension/pages/options/index.html');
+        assert(/cleartube-mark\.svg/.test(optionsHtml), 'options favicon must reference cleartube-mark.svg');
+    });
+
+    check('product logo CSS', () => {
+        const globalCss = readText('Extension/assets/css/style.css');
+        assert(/cleartube-mark\.svg/.test(globalCss), 'product logo CSS must reference cleartube-mark.svg');
+    });
+
+    check('legacy logo references', () => {
+        assertNoLegacyLogoReference([
+            'Extension/pages/popup/index.html',
+            'Extension/pages/options/index.html',
+            'Extension/assets/css/style.css',
+        ], 'page branding');
+    });
+
+    check('popup vendor promotions are absent from render entry', () => {
+        const popup = readText('Extension/src/pages/popup/components/Popup/Popup.tsx');
+        assert(!/\bFooter\b|\bPromoNotification\b/.test(popup), 'popup still renders vendor footer or promo notification');
+    });
+
+    check('options rate promotion is absent from layout', () => {
+        const optionsLayout = readText('Extension/src/pages/options/components/Options/Options-layout.tsx');
+        assert(!/\bRateNotification\b/.test(optionsLayout), 'options layout still renders rate promotion');
+    });
+
+    check('options sidebar promotions are absent', () => {
+        const sidebar = readText('Extension/src/pages/options/components/Sidebar/Sidebar.tsx');
+        assert(!/\bRateNotification\b|\bCompare\b|openComparePage/.test(sidebar), 'options sidebar still renders rate/compare promotion');
+    });
+
+    check('general options vendor promotions are absent', () => {
+        const general = readText('Extension/src/pages/options/components/General/General.tsx');
+        assert(!/\bDesktopAppPromo\b|openExtensionStore|BUG_REPORT(?:_MV3)?_URL/.test(general), 'general options still renders vendor desktop/store promotion');
+    });
+
+    check('popup/options pseudo-links are absent', () => {
+        const pageSources = PRODUCT_PAGE_ROOTS.flatMap((root) => listFiles(
+            root,
+            (absolutePath) => /\.[cm]?[jt]sx?$/.test(absolutePath),
+        )).map((absolutePath) => fs.readFileSync(absolutePath, 'utf8')).join('\n');
+        assert(!/about:blank/i.test(pageSources), 'popup/options source contains about:blank pseudo-link');
+    });
+
+    check('About local diagnostics', () => {
+        const about = readText('Extension/src/pages/options/components/About/About.jsx');
+        for (const token of [
+            'appVersion',
+            'libVersions',
+            'tswebextension',
+            'tsurlfilter',
+            'scriptlets',
+            'extendedCss',
+        ]) {
+            assert(about.includes(token), `About must retain ${token}`);
+        }
+    });
+
+    check('About exact source disclosure', () => {
+        const about = readText('Extension/src/pages/options/components/About/About.jsx');
+        assert(about.includes(SOURCE_DISCLOSURE.key), `About must render ${SOURCE_DISCLOSURE.key}`);
+    });
+
+    check('About unapproved URL boundary', () => {
+        const about = readText('Extension/src/pages/options/components/About/About.jsx');
+        assert(!/AboutLink|href=|\b[A-Z_]+_URL\b/.test(about), 'About contains an unapproved external link');
+    });
+
+    check('popup/options direct-write boundary', assertProductBoundary);
+
+    check('existing messenger flows remain wired', () => {
+        const popupStore = readText('Extension/src/pages/popup/stores/PopupStore/PopupStore-common.ts');
+        const settingsStore = readText('Extension/src/pages/options/stores/SettingsStore/SettingsStore-common.ts');
+        for (const token of [
+            'messenger.changeApplicationFilteringPaused',
+            'messenger.addAllowlistDomainForTabId',
+            'messenger.removeAllowlistDomain',
+        ]) {
+            assert(popupStore.includes(token), `PopupStore lost ${token}`);
+        }
+        for (const token of ['messenger.enableFilter', 'messenger.disableFilter']) {
+            assert(settingsStore.includes(token), `SettingsStore lost ${token}`);
+        }
+    });
+
+    check('keyboard, focus, skip-link, and native controls', () => {
+        const tab = readText('Extension/src/pages/popup/components/Tabs/Tab.tsx');
+        const tabs = readText('Extension/src/pages/popup/components/Tabs/Tabs.tsx');
+        const skip = readText('Extension/src/pages/options/components/SkipToContentButton/SkipToContentButton.tsx');
+        const checkbox = readText('Extension/src/pages/common/components/ui/Checkbox/Checkbox.tsx');
+        assert(/<button/.test(tab) && /role="tab"/.test(tab) && /type="button"/.test(tab), 'popup tabs must remain native buttons');
+        for (const [key, enumMember] of [
+            ['ArrowLeft', 'TabKey.Left'],
+            ['ArrowRight', 'TabKey.Right'],
+            ['Home', 'TabKey.Home'],
+            ['End', 'TabKey.End'],
+        ]) {
+            assert(tab.includes(key) && tabs.includes(enumMember), `popup tabs lost ${key} navigation`);
+        }
+        assert(/<button/.test(skip) && /skip-to-content-btn/.test(skip) && /\.focus\(\)/.test(skip), 'options skip-link focus contract is missing');
+        assert(/type="checkbox"/.test(checkbox), 'filter/settings control must retain a native checkbox');
+    });
+
+    check('no new undefined product statistics', () => {
+        const pageSources = PRODUCT_PAGE_ROOTS.flatMap((root) => listFiles(
+            root,
+            (absolutePath) => /\.[cm]?[jt]sx?$/.test(absolutePath),
+        )).map((absolutePath) => fs.readFileSync(absolutePath, 'utf8')).join('\n');
+        assert(
+            !/todayBlocked|cosmeticHits|adapterHits|siteAdapterHits/.test(pageSources),
+            'product shell introduced an undefined today/cosmetic/adapter statistic',
+        );
+    });
+};
+
+const resolveManifestMessage = (manifestValue, messages) => {
+    const match = /^__MSG_(.+)__$/.exec(manifestValue ?? '');
+    return match ? localeMessage(messages, match[1]) : manifestValue;
+};
+
+const readReferencedAssets = (buildDirectory, htmlFile) => {
+    const htmlPath = path.join(buildDirectory, htmlFile);
+    const html = fs.readFileSync(htmlPath, 'utf8');
+    const contents = [html];
+    const referencePattern = /(?:src|href)=["']([^"']+\.(?:js|css))["']/g;
+
+    for (const match of html.matchAll(referencePattern)) {
+        const assetPath = path.resolve(path.dirname(htmlPath), match[1]);
+        assert(assetPath.startsWith(buildDirectory + path.sep), `${htmlFile} references asset outside build directory`);
+        assert(fs.existsSync(assetPath), `${htmlFile} references missing asset ${match[1]}`);
+        contents.push(fs.readFileSync(assetPath, 'utf8'));
+    }
+
+    return contents.join('\n');
+};
+
+const assertBuildManifest = (buildRelativeDirectory, expectedManifestVersion) => {
+    const manifest = readJson(`${buildRelativeDirectory}/manifest.json`);
+    const en = readJson(`${buildRelativeDirectory}/_locales/en/messages.json`);
+    const zhCN = readJson(`${buildRelativeDirectory}/_locales/zh_CN/messages.json`);
+    assertLocaleContract(en, zhCN, `${buildRelativeDirectory} locales`);
+    assert(manifest.manifest_version === expectedManifestVersion, `${buildRelativeDirectory} manifest version is wrong`);
+    assert(manifest.default_locale === 'en', `${buildRelativeDirectory} default_locale must be en`);
+    assert(manifest.author === undefined, `${buildRelativeDirectory} author must be omitted`);
+    assert(resolveManifestMessage(manifest.name, en) === 'ClearTube', `${buildRelativeDirectory} name must resolve to ClearTube`);
+    assert(resolveManifestMessage(manifest.short_name, en) === 'ClearTube', `${buildRelativeDirectory} short_name must resolve to ClearTube`);
+    assert(manifest.icons?.['16'] === 'assets/icons/on-16.png', `${buildRelativeDirectory} 16px icon path is wrong`);
+    assert(manifest.icons?.['128'] === 'assets/icons/on-128.png', `${buildRelativeDirectory} 128px icon path is wrong`);
+
+    const action = expectedManifestVersion === 3 ? manifest.action : manifest.browser_action;
+    assert(action?.default_popup === 'pages/popup.html', `${buildRelativeDirectory} popup entry is wrong`);
+    assert(action?.default_icon?.['19'] === 'assets/icons/on-19.png', `${buildRelativeDirectory} 19px action icon is wrong`);
+    assert(action?.default_icon?.['38'] === 'assets/icons/on-38.png', `${buildRelativeDirectory} 38px action icon is wrong`);
+    assert(manifest.options_page === 'pages/options.html', `${buildRelativeDirectory} options entry is wrong`);
+
+    const localeDirectories = fs.readdirSync(resolveRepoPath(`${buildRelativeDirectory}/_locales`), {
+        withFileTypes: true,
+    }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+    assert(
+        JSON.stringify(localeDirectories) === JSON.stringify(['en', 'zh_CN']),
+        `${buildRelativeDirectory} must package only en and zh_CN locales`,
+    );
+
+    assertIconSet(`${buildRelativeDirectory}/assets/icons`);
+
+    const buildDirectory = resolveRepoPath(buildRelativeDirectory);
+    const activePageText = [
+        readReferencedAssets(buildDirectory, 'pages/popup.html'),
+        readReferencedAssets(buildDirectory, 'pages/options.html'),
+    ].join('\n');
+    for (const forbiddenToken of [
+        'popup_adguard_footer_title',
+        'options_desktop_app_promo_title',
+        'options_do_you_like_question',
+        'openComparePage',
+        'about:blank',
+        'logo.svg',
+        'logo-dark.svg',
+        'logo-shield.svg',
+    ]) {
+        assert(!activePageText.includes(forbiddenToken), `${buildRelativeDirectory} active UI contains ${forbiddenToken}`);
+    }
+};
+
+const assertBrowserEvidence = () => {
+    const evidencePath = 'docs/specs/evidence/m3-browser-qa.json';
+    const evidence = readJson(evidencePath);
+    assert(evidence.schema_version === 1, 'browser QA schema_version must be 1');
+    assert(evidence.verifier === 'independent', 'browser QA verifier must be independent');
+    assert(
+        typeof evidence.captured_at === 'string' && Number.isFinite(Date.parse(evidence.captured_at)),
+        'browser QA captured_at must be an ISO timestamp',
+    );
+
+    const targets = evidence.targets;
+    assert(targets && typeof targets === 'object', 'browser QA targets object is missing');
+    assert(
+        JSON.stringify(Object.keys(targets).sort()) === JSON.stringify(['chrome_mv3', 'edge_mv2']),
+        'browser QA targets must be exactly chrome_mv3 and edge_mv2',
+    );
+
+    for (const [targetName, target] of Object.entries(targets)) {
+        assert(typeof target.browser_version === 'string' && target.browser_version.length > 0, `${targetName}.browser_version is missing`);
+        assert(/^[a-p]{32}$/.test(target.extension_id), `${targetName}.extension_id is invalid`);
+        assert(Array.isArray(target.console_findings), `${targetName}.console_findings must be an array`);
+        assert(Array.isArray(target.network_findings), `${targetName}.network_findings must be an array`);
+
+        const observedKeys = new Set();
+        for (const pageName of ['popup', 'options']) {
+            const pageEvidence = target[pageName];
+            assert(pageEvidence && typeof pageEvidence === 'object', `${targetName}.${pageName} is missing`);
+            assert(
+                Number.isInteger(pageEvidence.viewport?.width)
+                    && pageEvidence.viewport.width > 0
+                    && Number.isInteger(pageEvidence.viewport?.height)
+                    && pageEvidence.viewport.height > 0,
+                `${targetName}.${pageName}.viewport is invalid`,
+            );
+            assert(Array.isArray(pageEvidence.keyboard_steps) && pageEvidence.keyboard_steps.length > 0, `${targetName}.${pageName}.keyboard_steps is empty`);
+            for (const step of pageEvidence.keyboard_steps) {
+                assert(
+                    typeof step?.key === 'string'
+                        && typeof step?.expected === 'string'
+                        && typeof step?.actual === 'string'
+                        && step?.passed === true,
+                    `${targetName}.${pageName} has an invalid keyboard step`,
+                );
+                observedKeys.add(step.key);
+            }
+
+            const screenshotPath = pageEvidence.screenshot_path;
+            assert(
+                typeof screenshotPath === 'string'
+                    && screenshotPath.startsWith('docs/specs/evidence/m3-browser-qa/')
+                    && screenshotPath.endsWith('.png'),
+                `${targetName}.${pageName}.screenshot_path is outside the approved evidence directory`,
+            );
+            const screenshot = resolveRepoPath(screenshotPath);
+            assert(fs.existsSync(screenshot) && fs.statSync(screenshot).size > 8, `${screenshotPath} is missing or empty`);
+            assert(
+                fs.readFileSync(screenshot).subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
+                `${screenshotPath} is not a PNG`,
+            );
+        }
+
+        for (const key of ['Tab', 'ArrowLeft', 'ArrowRight', 'Home', 'End']) {
+            assert(observedKeys.has(key), `${targetName} browser QA did not exercise ${key}`);
+        }
+    }
+};
+
+const assertBuildPhase = () => {
+    check('Chrome MV3 build contract', () => assertBuildManifest('build/dev/chrome-mv3', 3));
+    check('Edge MV2 build contract', () => assertBuildManifest('build/dev/edge', 2));
+    check('independent browser QA evidence', assertBrowserEvidence);
+};
+
+if (phase === 'source') {
+    assertSourcePhase();
+} else if (phase === 'build') {
+    assertBuildPhase();
+} else {
+    failures.push('[usage] expected phase "source" or "build"');
+}
+
+if (failures.length > 0) {
+    process.stderr.write(`M3 ${phase ?? 'unknown'} FAIL: ${failures.length} contract violation(s)\n`);
+    for (const failure of failures) {
+        process.stderr.write(` - ${failure}\n`);
+    }
+    process.exitCode = 1;
+} else {
+    process.stdout.write(`M3 ${phase} PASS\n`);
+}
