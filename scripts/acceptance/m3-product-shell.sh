@@ -3,12 +3,31 @@ set -euo pipefail
 
 readonly M2_BASE_SHA="440d441ecce782c6553ec6d51e780466a1c5a68b"
 readonly FIRST_ACCEPTANCE_SHA="7c9241c57d415bab6c8d3cf287a7969d7639da30"
+readonly SECOND_ACCEPTANCE_SHA="b100ad0e00bcc05b4b2908faac8fadce020237a1"
 readonly EXPECTED_BRANCH="main"
 readonly EXPECTED_NODE_VERSION="v22.14.0"
 readonly EXPECTED_PNPM_VERSION="10.7.1"
 readonly CONTRACT_FIXTURE="scripts/acceptance/fixtures/m3-product-shell.mjs"
 readonly PRODUCT_TEST_DIR="tests/src/pages/product-shell"
+readonly BRAND_ASSET_PROVENANCE="docs/brand/cleartube-assets.md"
+readonly LEGACY_BRANCH="legacy/cleartube-prototype"
 readonly ALLOW_DIRTY="${M3_ACCEPTANCE_ALLOW_DIRTY:-0}"
+
+readonly -a M3_ASSET_PATHS=(
+    "Extension/assets/icons/cleartube-mark.svg"
+    "Extension/assets/icons/on-16.png"
+    "Extension/assets/icons/on-128.png"
+    "Extension/assets/icons/on-19.png"
+    "Extension/assets/icons/off-19.png"
+    "Extension/assets/icons/warning-19.png"
+    "Extension/assets/icons/loading-19.png"
+    "Extension/assets/icons/update-available-19.png"
+    "Extension/assets/icons/on-38.png"
+    "Extension/assets/icons/off-38.png"
+    "Extension/assets/icons/warning-38.png"
+    "Extension/assets/icons/loading-38.png"
+    "Extension/assets/icons/update-available-38.png"
+)
 
 fail() {
     printf 'M3 FAIL: %s\n' "$1" >&2
@@ -33,6 +52,18 @@ is_m3_documentation_path() {
         docs/specs/2026-07-14-adguard-fork-rebaseline.md \
         | docs/specs/evidence/m3-*.txt \
         | docs/specs/evidence/m3-browser-qa.json \
+        | docs/specs/evidence/m3-browser-qa/*)
+            return 0
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+}
+
+is_browser_evidence_path() {
+    case "$1" in
+        docs/specs/evidence/m3-browser-qa.json \
         | docs/specs/evidence/m3-browser-qa/*)
             return 0
             ;;
@@ -73,6 +104,7 @@ is_allowed_m3_path() {
         | Extension/src/pages/options/components/Sidebar/Sidebar.tsx \
         | Extension/src/pages/options/components/General/General.tsx \
         | Extension/src/pages/options/components/About/About.jsx \
+        | docs/brand/cleartube-assets.md \
         | scripts/acceptance/m3-product-shell.sh \
         | scripts/acceptance/fixtures/m3-product-shell.mjs \
         | tests/src/pages/product-shell/* \
@@ -145,6 +177,65 @@ commit_contains_product_test() {
     return 1
 }
 
+has_single_parent_commit() {
+    local commit="$1"
+    local -a revision_line
+
+    read -r -a revision_line <<< "$(rtk proxy git rev-list --parents -n 1 "$commit")"
+    [[ "${#revision_line[@]}" == "2" ]]
+}
+
+assert_single_parent_commit() {
+    local commit="$1"
+
+    has_single_parent_commit "$commit" \
+        || fail "M3 提交 $commit 必须恰有一个 parent；merge commit 不允许进入里程碑历史"
+}
+
+assert_git_history_primitives() {
+    local merge_probe
+
+    merge_probe="$(rtk proxy git rev-list --min-parents=2 -1 "$M2_BASE_SHA")"
+    [[ -n "$merge_probe" ]] || fail "无法从 M2 历史取得 merge commit 负测样本"
+    ! has_single_parent_commit "$merge_probe" \
+        || fail "single-parent 判定错误接受了真实 merge commit $merge_probe"
+}
+
+assert_repo_native_asset_history() {
+    local asset_path
+    local current_blob
+    local legacy_blob
+    local legacy_path
+    local metadata
+    local -a legacy_asset_blobs=()
+
+    if rtk proxy git cat-file -e "${M2_BASE_SHA}:Extension/assets/icons/cleartube-mark.svg" 2>/dev/null; then
+        fail "cleartube-mark.svg 必须在 M2 后从零创建，M2 基线中不应存在"
+    fi
+
+    rtk proxy git cat-file -e "refs/heads/${LEGACY_BRANCH}^{commit}" 2>/dev/null \
+        || fail "缺少 legacy 资产对比基线 ${LEGACY_BRANCH}"
+
+    while IFS=$'\t' read -r metadata legacy_path; do
+        [[ -z "$legacy_path" ]] && continue
+        case "$legacy_path" in
+            *.png | *.svg | *.jpg | *.jpeg | *.webp | *.gif | *.ico | *icon* | *logo* | *image*)
+                read -r _ _ legacy_blob <<< "$metadata"
+                legacy_asset_blobs+=("$legacy_blob")
+                ;;
+        esac
+    done < <(rtk proxy git ls-tree -r "$LEGACY_BRANCH")
+
+    for asset_path in "${M3_ASSET_PATHS[@]}"; do
+        [[ -f "$asset_path" ]] || continue
+        current_blob="$(rtk proxy git hash-object "$asset_path")"
+        for legacy_blob in "${legacy_asset_blobs[@]}"; do
+            [[ "$current_blob" != "$legacy_blob" ]] \
+                || fail "$asset_path 与 ${LEGACY_BRANCH} 中的 legacy 图像 blob 完全相同，不得复用"
+        done
+    done
+}
+
 [[ "$ALLOW_DIRTY" == "0" || "$ALLOW_DIRTY" == "1" ]] \
     || fail "M3_ACCEPTANCE_ALLOW_DIRTY 只能为 0 或 1"
 
@@ -161,6 +252,9 @@ rtk proxy git cat-file -e "${M2_BASE_SHA}^{commit}" 2>/dev/null \
 rtk proxy git merge-base --is-ancestor "$M2_BASE_SHA" HEAD 2>/dev/null \
     || fail "当前 HEAD 不包含 M2 已验证基线 ${M2_BASE_SHA}"
 
+assert_git_history_primitives
+assert_repo_native_asset_history
+
 m3_commits=()
 while IFS= read -r commit; do
     [[ -z "$commit" ]] && continue
@@ -171,12 +265,23 @@ commit_count="${#m3_commits[@]}"
 [[ "$commit_count" -ge 1 ]] || fail "M2 基线后缺少 M3 acceptance commit"
 [[ "${m3_commits[0]}" == "$FIRST_ACCEPTANCE_SHA" ]] \
     || fail "首个 M3 acceptance commit 应为 ${FIRST_ACCEPTANCE_SHA}，实际为 ${m3_commits[0]}"
+if [[ "$commit_count" -ge 2 ]]; then
+    [[ "${m3_commits[1]}" == "$SECOND_ACCEPTANCE_SHA" ]] \
+        || fail "第二个 M3 acceptance commit 应为 ${SECOND_ACCEPTANCE_SHA}，实际为 ${m3_commits[1]}"
+fi
 
 acceptance_commit_count=0
 commit_index=0
+production_commit_count=0
+browser_evidence_commit_count=0
+last_production_index=-1
+last_browser_evidence_index=-1
 for commit in "${m3_commits[@]}"; do
+    assert_single_parent_commit "$commit"
+
     has_acceptance=0
     has_production=0
+    has_browser_evidence=0
     commit_paths=()
 
     while IFS= read -r path; do
@@ -188,6 +293,8 @@ for commit in "${m3_commits[@]}"; do
         validate_m3_path "$path" "提交 $commit"
         if is_acceptance_executable_path "$path"; then
             has_acceptance=1
+        elif is_browser_evidence_path "$path"; then
+            has_browser_evidence=1
         elif ! is_m3_documentation_path "$path"; then
             has_production=1
         fi
@@ -195,12 +302,27 @@ for commit in "${m3_commits[@]}"; do
 
     [[ "$has_acceptance" == "0" || "$has_production" == "0" ]] \
         || fail "提交 $commit 混合了 acceptance executable 与 production 路径"
+    if [[ "$has_browser_evidence" == "1" ]]; then
+        [[ "$has_acceptance" == "0" && "$has_production" == "0" ]] \
+            || fail "浏览器 QA evidence 提交 $commit 不得混入 production 或 acceptance executable"
+        [[ "$last_production_index" -ge 0 ]] \
+            || fail "浏览器 QA evidence 提交 $commit 必须晚于至少一个 M3 production commit"
+        browser_evidence_commit_count=$((browser_evidence_commit_count + 1))
+        last_browser_evidence_index="$commit_index"
+    fi
 
-    if [[ "$commit_index" -lt 2 ]]; then
+    if [[ "$has_production" == "1" ]]; then
+        production_commit_count=$((production_commit_count + 1))
+        last_production_index="$commit_index"
+    fi
+
+    if [[ "$commit_index" -lt 3 ]]; then
         [[ "$has_acceptance" == "1" ]] \
-            || fail "M3 前两个 commit 必须是 acceptance-only；提交 $commit 未修改 acceptance executable"
+            || fail "M3 前三个 commit 必须是 acceptance-only；提交 $commit 未修改 acceptance executable"
         [[ "$has_production" == "0" ]] \
             || fail "M3 acceptance commit $commit 不得修改 production 路径"
+        [[ "$has_browser_evidence" == "0" ]] \
+            || fail "M3 acceptance commit $commit 不得包含浏览器 QA evidence"
         acceptance_commit_count=$((acceptance_commit_count + 1))
     else
         [[ "$has_acceptance" == "0" ]] \
@@ -210,16 +332,16 @@ for commit in "${m3_commits[@]}"; do
     commit_index=$((commit_index + 1))
 done
 
-if [[ "$commit_count" -ge 2 ]]; then
-    second_acceptance_commit="${m3_commits[1]}"
-    commit_contains_path "$second_acceptance_commit" "scripts/acceptance/m3-product-shell.sh" \
-        || fail "第二个 acceptance commit 必须修正 m3-product-shell.sh"
-    commit_contains_path "$second_acceptance_commit" "$CONTRACT_FIXTURE" \
-        || fail "第二个 acceptance commit 必须提交产品合同 fixture"
-    commit_contains_product_test "$second_acceptance_commit" \
-        || fail "第二个 acceptance commit 必须提交定向 product-shell Vitest"
-    [[ "$acceptance_commit_count" == "2" ]] \
-        || fail "M2 基线后必须恰有两个 acceptance commit"
+if [[ "$commit_count" -ge 3 ]]; then
+    third_acceptance_commit="${m3_commits[2]}"
+    commit_contains_path "$third_acceptance_commit" "scripts/acceptance/m3-product-shell.sh" \
+        || fail "第三个 acceptance commit 必须修正 m3-product-shell.sh"
+    commit_contains_path "$third_acceptance_commit" "$CONTRACT_FIXTURE" \
+        || fail "第三个 acceptance commit 必须提交产品合同 fixture"
+    commit_contains_product_test "$third_acceptance_commit" \
+        || fail "第三个 acceptance commit 必须提交或修正定向 product-shell Vitest"
+    [[ "$acceptance_commit_count" == "3" ]] \
+        || fail "M2 基线后必须恰有三个 acceptance-only commit"
 fi
 
 validate_path_stream "M3 最终 diff" < <(
@@ -240,20 +362,29 @@ if [[ -n "$worktree_status" ]]; then
 
         if is_acceptance_executable_path "$dirty_path"; then
             dirty_acceptance_count=$((dirty_acceptance_count + 1))
-            [[ "$commit_count" == "1" ]] \
-                || fail "acceptance executable 已冻结；第二个 acceptance commit 后不得再有未提交修改：$dirty_path"
-        elif [[ "$commit_count" == "1" ]] && ! is_m3_documentation_path "$dirty_path"; then
+            [[ "$commit_count" == "2" ]] \
+                || fail "acceptance executable 已冻结；第三个 acceptance commit 后不得再有未提交修改：$dirty_path"
+        elif [[ "$commit_count" == "2" ]] && ! is_m3_documentation_path "$dirty_path"; then
             fail "committed-red 修正阶段不得混入 production 路径：$dirty_path"
         fi
     done <<< "$worktree_status"
 
-    if [[ "$commit_count" == "1" ]]; then
+    if [[ "$commit_count" == "2" ]]; then
         [[ "$dirty_acceptance_count" -gt 0 ]] \
             || fail "committed-red 修正阶段必须包含未提交 acceptance executable"
     fi
-elif [[ "$commit_count" -lt 2 ]]; then
-    fail "默认 clean checkpoint 要求前两个 acceptance commit 均已提交；当前只有 ${commit_count} 个"
+elif [[ "$commit_count" -lt 3 ]]; then
+    fail "默认 clean checkpoint 要求前三个 acceptance commit 均已提交；当前只有 ${commit_count} 个"
 fi
+
+validate_browser_evidence_history() {
+    [[ "$production_commit_count" -ge 1 ]] \
+        || fail "浏览器 QA evidence 前必须至少有一个独立 M3 production commit"
+    [[ "$browser_evidence_commit_count" -ge 1 ]] \
+        || fail "缺少独立 verifier 所有的后置浏览器 QA evidence commit"
+    [[ "$last_browser_evidence_index" -gt "$last_production_index" ]] \
+        || fail "最终浏览器 QA evidence commit 必须晚于最后一个 M3 production commit"
+}
 
 node_version="$(rtk node --version 2>/dev/null)" \
     || fail "无法执行 Node.js；要求 ${EXPECTED_NODE_VERSION}"
@@ -277,6 +408,9 @@ printf 'M3 toolchain: node=%s pnpm=%s\n' "$node_version" "$pnpm_version"
 # fixture's syntax check; the later full ESLint pass excludes only this file.
 rtk node --check "$CONTRACT_FIXTURE" \
     || fail "M3 产品契约 fixture 语法检查失败"
+
+rtk node "$CONTRACT_FIXTURE" self-test \
+    || fail "M3 产品契约 fixture 自检失败"
 
 rtk pnpm exec vitest run "$PRODUCT_TEST_DIR" \
     || fail "M3 定向 product-shell Vitest 失败"
@@ -302,6 +436,7 @@ rtk pnpm dev edge || fail "Edge MV2 dev build 失败"
 # Build checks are static. Runtime keyboard/layout, console, and network proof
 # must come from the independently generated m3-browser-qa evidence and cannot
 # be substituted by this fixture.
+validate_browser_evidence_history
 rtk node "$CONTRACT_FIXTURE" build \
     || fail "M3 构建产物或独立浏览器证据契约未通过"
 

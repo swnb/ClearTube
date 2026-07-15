@@ -29,6 +29,51 @@ const EXPECTED_ICONS = new Map([
     ['update-available-38.png', 38],
 ]);
 
+const FILTER_METADATA_PATHS = [
+    'Extension/filters/chromium/filters.json',
+    'Extension/filters/edge/filters.json',
+    'Extension/filters/firefox/filters.json',
+    'Extension/filters/opera/filters.json',
+];
+
+const BRAND_ASSET_PROVENANCE = 'docs/brand/cleartube-assets.md';
+const RSPACK_CONFIG = 'tools/bundle/rspack.common.ts';
+
+const EXPECTED_BACKGROUND_ALIASES = new Set([
+    'tswebextension',
+    'app',
+    'engine',
+    'scripting-service',
+    'settings-service',
+    'filters-service',
+    'custom-filters-service',
+    'allowlist-service',
+    'network-api',
+    'network-api-settings',
+    'filters-update-api',
+    'common-filter-api',
+    'settings-api',
+    'filter-update-service',
+    'browser-action',
+    'context-menu-api',
+    'icons-api',
+    'metadata-schema',
+    'metadata-storage',
+    'filters-api-main',
+    'keep-alive-api',
+    'popup-service',
+    'pages',
+    'userrules',
+    'filters-adapter',
+    'prefs',
+    'settings-types',
+    'categories-api',
+    'search-page-access-service',
+    'rules-limits-service',
+    'configuration-import-api',
+    'configuration-export-api',
+]);
+
 const PRODUCT_PAGE_ROOTS = [
     'Extension/src/pages/popup',
     'Extension/src/pages/options',
@@ -81,6 +126,45 @@ const localeMessage = (messages, key) => {
     return entry && typeof entry.message === 'string' ? entry.message : undefined;
 };
 
+const readBuiltinFilterNameAllowlist = () => {
+    const names = new Set();
+
+    for (const metadataPath of FILTER_METADATA_PATHS) {
+        const metadata = readJson(metadataPath);
+        assert(Array.isArray(metadata.filters), `${metadataPath}: filters must be an array`);
+        for (const filter of metadata.filters) {
+            assert(typeof filter?.name === 'string' && filter.name.length > 0, `${metadataPath}: filter name is invalid`);
+            names.add(filter.name);
+        }
+    }
+
+    return names;
+};
+
+const assertFilterMetadataContract = () => {
+    const exactFilterNames = readBuiltinFilterNameAllowlist();
+    for (const requiredName of [
+        'AdGuard URL Tracking filter',
+        'AdGuard Tracking Protection filter',
+    ]) {
+        assert(exactFilterNames.has(requiredName), `built-in filter metadata lost exact name: ${requiredName}`);
+    }
+
+    // Product locale text remains independently restricted to the exact fork
+    // disclosure. This allowlist applies only to the structured filter.name
+    // field and must never become an arbitrary substring exemption.
+    for (const metadataPath of FILTER_METADATA_PATHS) {
+        for (const filter of readJson(metadataPath).filters) {
+            if (/adguard/i.test(filter.name)) {
+                assert(
+                    exactFilterNames.has(filter.name),
+                    `${metadataPath}: unapproved built-in filter name ${filter.name}`,
+                );
+            }
+        }
+    }
+};
+
 const assertLocaleContract = (en, zhCN, context) => {
     const enKeys = Object.keys(en).sort();
     const zhKeys = Object.keys(zhCN).sort();
@@ -128,10 +212,10 @@ const paethPredictor = (left, above, upperLeft) => {
     return upperLeft;
 };
 
-const decodeRgbaPng = (absolutePath) => {
-    const buffer = fs.readFileSync(absolutePath);
+const decodeRgbaPngBuffer = (buffer, context) => {
     const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-    assert(buffer.subarray(0, 8).equals(signature), `${relativeToRepo(absolutePath)} is not a PNG`);
+    assert(buffer.length >= signature.length, `${context} is truncated before the PNG signature`);
+    assert(buffer.subarray(0, 8).equals(signature), `${context} is not a PNG`);
 
     let offset = 8;
     let width;
@@ -139,16 +223,19 @@ const decodeRgbaPng = (absolutePath) => {
     let bitDepth;
     let colorType;
     let interlace;
+    let foundIend = false;
     const idat = [];
 
     while (offset < buffer.length) {
+        assert(offset + 8 <= buffer.length, `${context} has a truncated chunk header`);
         const length = buffer.readUInt32BE(offset);
         const type = buffer.toString('ascii', offset + 4, offset + 8);
         const dataStart = offset + 8;
         const dataEnd = dataStart + length;
-        assert(dataEnd + 4 <= buffer.length, `${relativeToRepo(absolutePath)} has a truncated ${type} chunk`);
+        assert(dataEnd + 4 <= buffer.length, `${context} has a truncated ${type} chunk`);
 
         if (type === 'IHDR') {
+            assert(length === 13, `${context} has an invalid IHDR length`);
             width = buffer.readUInt32BE(dataStart);
             height = buffer.readUInt32BE(dataStart + 4);
             bitDepth = buffer[dataStart + 8];
@@ -157,24 +244,27 @@ const decodeRgbaPng = (absolutePath) => {
         } else if (type === 'IDAT') {
             idat.push(buffer.subarray(dataStart, dataEnd));
         } else if (type === 'IEND') {
+            assert(length === 0, `${context} has an invalid IEND length`);
+            foundIend = true;
             break;
         }
 
         offset = dataEnd + 4;
     }
 
-    assert(width && height, `${relativeToRepo(absolutePath)} is missing IHDR`);
-    assert(idat.length > 0, `${relativeToRepo(absolutePath)} is missing IDAT`);
-    assert(bitDepth === 8, `${relativeToRepo(absolutePath)} must use PNG bit depth 8`);
-    assert(colorType === 6, `${relativeToRepo(absolutePath)} must use RGBA PNG color type 6`);
-    assert(interlace === 0, `${relativeToRepo(absolutePath)} must be non-interlaced`);
+    assert(foundIend, `${context} is missing IEND`);
+    assert(width && height, `${context} is missing IHDR`);
+    assert(idat.length > 0, `${context} is missing IDAT`);
+    assert(bitDepth === 8, `${context} must use PNG bit depth 8`);
+    assert(colorType === 6, `${context} must use RGBA PNG color type 6`);
+    assert(interlace === 0, `${context} must be non-interlaced`);
 
     const bytesPerPixel = 4;
     const rowBytes = width * bytesPerPixel;
     const inflated = zlib.inflateSync(Buffer.concat(idat));
     assert(
         inflated.length === height * (rowBytes + 1),
-        `${relativeToRepo(absolutePath)} has unexpected decompressed length`,
+        `${context} has unexpected decompressed length`,
     );
 
     const pixels = Buffer.alloc(width * height * bytesPerPixel);
@@ -182,7 +272,7 @@ const decodeRgbaPng = (absolutePath) => {
     for (let row = 0; row < height; row += 1) {
         const filter = inflated[inputOffset];
         inputOffset += 1;
-        assert(filter <= 4, `${relativeToRepo(absolutePath)} uses unsupported PNG filter ${filter}`);
+        assert(filter <= 4, `${context} uses unsupported PNG filter ${filter}`);
 
         const rowOffset = row * rowBytes;
         for (let column = 0; column < rowBytes; column += 1) {
@@ -221,6 +311,10 @@ const decodeRgbaPng = (absolutePath) => {
     let transparentPixels = 0;
     let opaquePixels = 0;
     let visiblePixels = 0;
+    let firstPixel;
+    let previousPixel;
+    let hasMultipleColors = false;
+    let colorTransitions = 0;
     for (let offsetIndex = 0; offsetIndex < pixels.length; offsetIndex += bytesPerPixel) {
         const alpha = pixels[offsetIndex + 3];
         if (alpha === 0) {
@@ -232,18 +326,35 @@ const decodeRgbaPng = (absolutePath) => {
         if (alpha > 0) {
             visiblePixels += 1;
         }
-    }
 
-    assert(transparentPixels > 0, `${relativeToRepo(absolutePath)} must contain transparent pixels`);
-    assert(opaquePixels > 0, `${relativeToRepo(absolutePath)} must contain opaque pixels`);
-    assert(visiblePixels > 0, `${relativeToRepo(absolutePath)} has no visible pixels`);
+        const pixel = pixels.readUInt32BE(offsetIndex);
+        if (typeof firstPixel === 'undefined') {
+            firstPixel = pixel;
+        } else if (pixel !== firstPixel) {
+            hasMultipleColors = true;
+        }
+        if (typeof previousPixel !== 'undefined' && pixel !== previousPixel) {
+            colorTransitions += 1;
+        }
+        previousPixel = pixel;
+    }
 
     return {
         width,
         height,
+        transparentPixels,
+        opaquePixels,
+        visiblePixels,
+        hasMultipleColors,
+        colorTransitions,
         pixelHash: crypto.createHash('sha256').update(pixels).digest('hex'),
     };
 };
+
+const decodeRgbaPng = (absolutePath) => decodeRgbaPngBuffer(
+    fs.readFileSync(absolutePath),
+    relativeToRepo(absolutePath),
+);
 
 const assertIconSet = (relativeDirectory) => {
     const hashesBySize = new Map();
@@ -256,6 +367,9 @@ const assertIconSet = (relativeDirectory) => {
             decoded.width === expectedSize && decoded.height === expectedSize,
             `${relativeDirectory}/${fileName} must be ${expectedSize}x${expectedSize}`,
         );
+        assert(decoded.transparentPixels > 0, `${relativeDirectory}/${fileName} must contain transparent pixels`);
+        assert(decoded.opaquePixels > 0, `${relativeDirectory}/${fileName} must contain opaque pixels`);
+        assert(decoded.visiblePixels > 0, `${relativeDirectory}/${fileName} has no visible pixels`);
 
         if (expectedSize === 19 || expectedSize === 38) {
             const hashes = hashesBySize.get(expectedSize) ?? [];
@@ -282,6 +396,24 @@ const assertNoLegacyLogoReference = (relativePaths, context) => {
     );
 };
 
+const assertAssetProvenanceDocument = () => {
+    assert(fs.existsSync(resolveRepoPath(BRAND_ASSET_PROVENANCE)), `${BRAND_ASSET_PROVENANCE} is missing`);
+    const provenance = readText(BRAND_ASSET_PROVENANCE);
+    assert(/M3/.test(provenance) && /几何基元/.test(provenance) && /从零创建/.test(provenance), `${BRAND_ASSET_PROVENANCE} must state that M3 geometry primitives were created from scratch`);
+    assert(/生成/.test(provenance) && /派生/.test(provenance), `${BRAND_ASSET_PROVENANCE} must document generation and derivation methods`);
+    assert(/未复用[^\n]*legacy\/cleartube-prototype/.test(provenance), `${BRAND_ASSET_PROVENANCE} must state that legacy assets were not reused`);
+    assert(
+        provenance.includes('Extension/assets/icons/cleartube-mark.svg'),
+        `${BRAND_ASSET_PROVENANCE} must name the SVG source path`,
+    );
+    for (const fileName of EXPECTED_ICONS.keys()) {
+        assert(
+            provenance.includes(`Extension/assets/icons/${fileName}`),
+            `${BRAND_ASSET_PROVENANCE} must name Extension/assets/icons/${fileName}`,
+        );
+    }
+};
+
 const isTypeOnlyImport = (clause) => {
     const normalized = clause.trim();
     if (normalized.startsWith('type ')) {
@@ -298,21 +430,74 @@ const isTypeOnlyImport = (clause) => {
         .every((item) => item.startsWith('type '));
 };
 
+const readBackgroundAliasDenyset = () => {
+    const config = readText(RSPACK_CONFIG);
+    const aliasBlock = /const alias:\s*Record<string, string>\s*=\s*\{([\s\S]*?)\n\s*\};/.exec(config);
+    assert(aliasBlock, `${RSPACK_CONFIG}: alias map is missing`);
+
+    const aliases = new Set();
+    const aliasEntry = /['"]([^'"]+)['"]\s*:\s*path\.resolve\(\s*__dirname,\s*[`'"]([^`'"]+)[`'"]\s*\)/g;
+    for (const match of aliasBlock[1].matchAll(aliasEntry)) {
+        const [, aliasName, target] = match;
+        if (target.includes('Extension/src/background/')) {
+            aliases.add(aliasName);
+        }
+    }
+
+    const actualAliases = [...aliases].sort();
+    const expectedAliases = [...EXPECTED_BACKGROUND_ALIASES].sort();
+    assert(
+        JSON.stringify(actualAliases) === JSON.stringify(expectedAliases),
+        `${RSPACK_CONFIG}: background alias denyset changed; expected ${expectedAliases.join(', ')}, got ${actualAliases.join(', ')}`,
+    );
+
+    return aliases;
+};
+
+const assertRuntimeModuleAllowed = (specifier, relativePath, forbiddenCoreAliases) => {
+    const backgroundCoreImport = specifier.includes('/background/')
+        && !specifier.includes('/background/utils/');
+    assert(!backgroundCoreImport, `${relativePath} directly imports background core module ${specifier}`);
+    assert(
+        !forbiddenCoreAliases.has(specifier),
+        `${relativePath} directly imports core alias ${specifier}`,
+    );
+};
+
+const assertModuleBoundaryForSource = (source, relativePath, forbiddenCoreAliases) => {
+    const importFromPattern = /^\s*import\s+([\s\S]*?)\s+from\s+['"]([^'"]+)['"]/gm;
+    for (const match of source.matchAll(importFromPattern)) {
+        const [, clause, specifier] = match;
+        if (!isTypeOnlyImport(clause)) {
+            assertRuntimeModuleAllowed(specifier, relativePath, forbiddenCoreAliases);
+        }
+    }
+
+    const exportFromPattern = /^\s*export\s+([\s\S]*?)\s+from\s+['"]([^'"]+)['"]/gm;
+    for (const match of source.matchAll(exportFromPattern)) {
+        const [, clause, specifier] = match;
+        if (!isTypeOnlyImport(clause)) {
+            assertRuntimeModuleAllowed(specifier, relativePath, forbiddenCoreAliases);
+        }
+    }
+
+    for (const pattern of [
+        /\bimport\s*['"]([^'"]+)['"]/g,
+        /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
+        /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
+    ]) {
+        for (const match of source.matchAll(pattern)) {
+            assertRuntimeModuleAllowed(match[1], relativePath, forbiddenCoreAliases);
+        }
+    }
+};
+
 const assertProductBoundary = () => {
     const sourceFiles = PRODUCT_PAGE_ROOTS.flatMap((root) => listFiles(
         root,
         (absolutePath) => /\.[cm]?[jt]sx?$/.test(absolutePath),
     ));
-    const forbiddenCoreAliases = new Set([
-        'app',
-        'engine',
-        'filters-service',
-        'settings-service',
-        'network-api',
-        'settings-api',
-        'browser-action',
-        'icons-api',
-    ]);
+    const forbiddenCoreAliases = readBackgroundAliasDenyset();
 
     for (const absolutePath of sourceFiles) {
         const relativePath = relativeToRepo(absolutePath);
@@ -325,22 +510,13 @@ const assertProductBoundary = () => {
             assert(!pattern.test(source), `${relativePath} directly uses ${label}`);
         }
 
-        const importPattern = /^import\s+([\s\S]*?)\s+from\s+['"]([^'"]+)['"];?/gm;
-        for (const match of source.matchAll(importPattern)) {
-            const [, clause, specifier] = match;
-            const backgroundCoreImport = specifier.includes('/background/')
-                && !specifier.includes('/background/utils/')
-                && !isTypeOnlyImport(clause);
-            assert(!backgroundCoreImport, `${relativePath} directly imports background core module ${specifier}`);
-            assert(
-                !forbiddenCoreAliases.has(specifier),
-                `${relativePath} directly imports core alias ${specifier}`,
-            );
-        }
+        assertModuleBoundaryForSource(source, relativePath, forbiddenCoreAliases);
     }
 };
 
 const assertSourcePhase = () => {
+    check('built-in filter metadata exact names', assertFilterMetadataContract);
+
     check('locale key parity', () => {
         const en = readJson('Extension/_locales/en/messages.json');
         const zhCN = readJson('Extension/_locales/zh_CN/messages.json');
@@ -424,8 +600,14 @@ const assertSourcePhase = () => {
         assert(fs.lstatSync(vectorPath).isFile() && !fs.lstatSync(vectorPath).isSymbolicLink(), 'cleartube-mark.svg must be a repo-native regular file');
         const vector = fs.readFileSync(vectorPath, 'utf8');
         assert(/<svg\b/.test(vector) && /viewBox=/.test(vector), 'cleartube-mark.svg must be a viewBox-based SVG');
-        assert(!/adguard|https?:|data:/i.test(vector), 'cleartube-mark.svg contains vendor or external embedded content');
+        assert(!/adguard/i.test(vector), 'cleartube-mark.svg contains a vendor reference');
+        assert(!/<(?:script|foreignObject)\b/i.test(vector), 'cleartube-mark.svg contains executable or foreign content');
+        assert(!/\b(?:href|xlink:href)\s*=\s*['"](?!#)[^'"]+/i.test(vector), 'cleartube-mark.svg contains an external href reference');
+        assert(!/url\(\s*['"]?(?:https?:|data:)/i.test(vector), 'cleartube-mark.svg contains an external CSS URL');
+        assert(!/\bdata:/i.test(vector), 'cleartube-mark.svg contains embedded data');
     });
+
+    check('asset provenance document', assertAssetProvenanceDocument);
 
     check('raster icon pixels and state hashes', () => {
         assertIconSet('Extension/assets/icons');
@@ -622,13 +804,75 @@ const assertBuildManifest = (buildRelativeDirectory, expectedManifestVersion) =>
     }
 };
 
+const assertFinding = (finding, context, kind) => {
+    assert(finding && typeof finding === 'object' && !Array.isArray(finding), `${context} must be an object`);
+    assert(
+        JSON.stringify(Object.keys(finding).sort())
+            === JSON.stringify(['blocking', 'category', 'message', 'severity']),
+        `${context} must contain exactly severity, category, message, and blocking`,
+    );
+    assert(
+        ['debug', 'info', 'warning', 'error'].includes(finding.severity),
+        `${context}.severity is invalid`,
+    );
+    assert(typeof finding.category === 'string' && finding.category.length > 0, `${context}.category is invalid`);
+    assert(typeof finding.message === 'string' && finding.message.length > 0, `${context}.message is invalid`);
+    assert(finding.blocking === false, `${context}.blocking must be false`);
+
+    if (kind === 'console') {
+        assert(finding.severity !== 'error', `${context} contains a console error`);
+    } else {
+        assert(
+            finding.category === 'unexpected' || finding.category === 'blocked',
+            `${context}.category must express unexpected or blocked network behavior`,
+        );
+    }
+};
+
+const assertKeyboardStep = (step, context) => {
+    assert(
+        typeof step?.key === 'string'
+            && typeof step?.expected === 'string'
+            && typeof step?.actual === 'string'
+            && step.expected === step.actual
+            && step.passed === true,
+        `${context} must have matching expected/actual text and passed: true`,
+    );
+};
+
+const assertScreenshot = (screenshotPath, viewport, context) => {
+    assert(
+        typeof screenshotPath === 'string'
+            && screenshotPath.startsWith('docs/specs/evidence/m3-browser-qa/')
+            && screenshotPath.endsWith('.png'),
+        `${context}.screenshot_path is outside the approved evidence directory`,
+    );
+    const screenshot = resolveRepoPath(screenshotPath);
+    assert(fs.existsSync(screenshot), `${screenshotPath} is missing`);
+    const decoded = decodeRgbaPng(screenshot);
+    assert(
+        decoded.width === viewport.width && decoded.height === viewport.height,
+        `${screenshotPath} dimensions must equal the recorded viewport`,
+    );
+    const minimumVisiblePixels = Math.min(decoded.width * decoded.height, 256);
+    assert(decoded.visiblePixels >= minimumVisiblePixels, `${screenshotPath} does not contain enough visible pixels`);
+    assert(decoded.hasMultipleColors, `${screenshotPath} is monochrome`);
+    const minimumColorTransitions = Math.min((decoded.width * decoded.height) - 1, 64);
+    assert(
+        decoded.colorTransitions >= minimumColorTransitions,
+        `${screenshotPath} does not contain enough non-monochrome pixel transitions`,
+    );
+};
+
 const assertBrowserEvidence = () => {
     const evidencePath = 'docs/specs/evidence/m3-browser-qa.json';
     const evidence = readJson(evidencePath);
     assert(evidence.schema_version === 1, 'browser QA schema_version must be 1');
     assert(evidence.verifier === 'independent', 'browser QA verifier must be independent');
     assert(
-        typeof evidence.captured_at === 'string' && Number.isFinite(Date.parse(evidence.captured_at)),
+        typeof evidence.captured_at === 'string'
+            && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/.test(evidence.captured_at)
+            && Number.isFinite(Date.parse(evidence.captured_at)),
         'browser QA captured_at must be an ISO timestamp',
     );
 
@@ -644,6 +888,12 @@ const assertBrowserEvidence = () => {
         assert(/^[a-p]{32}$/.test(target.extension_id), `${targetName}.extension_id is invalid`);
         assert(Array.isArray(target.console_findings), `${targetName}.console_findings must be an array`);
         assert(Array.isArray(target.network_findings), `${targetName}.network_findings must be an array`);
+        target.console_findings.forEach((finding, index) => {
+            assertFinding(finding, `${targetName}.console_findings[${index}]`, 'console');
+        });
+        target.network_findings.forEach((finding, index) => {
+            assertFinding(finding, `${targetName}.network_findings[${index}]`, 'network');
+        });
 
         const observedKeys = new Set();
         for (const pageName of ['popup', 'options']) {
@@ -657,30 +907,13 @@ const assertBrowserEvidence = () => {
                 `${targetName}.${pageName}.viewport is invalid`,
             );
             assert(Array.isArray(pageEvidence.keyboard_steps) && pageEvidence.keyboard_steps.length > 0, `${targetName}.${pageName}.keyboard_steps is empty`);
-            for (const step of pageEvidence.keyboard_steps) {
-                assert(
-                    typeof step?.key === 'string'
-                        && typeof step?.expected === 'string'
-                        && typeof step?.actual === 'string'
-                        && step?.passed === true,
-                    `${targetName}.${pageName} has an invalid keyboard step`,
-                );
+            for (const [index, step] of pageEvidence.keyboard_steps.entries()) {
+                assertKeyboardStep(step, `${targetName}.${pageName}.keyboard_steps[${index}]`);
                 observedKeys.add(step.key);
             }
 
             const screenshotPath = pageEvidence.screenshot_path;
-            assert(
-                typeof screenshotPath === 'string'
-                    && screenshotPath.startsWith('docs/specs/evidence/m3-browser-qa/')
-                    && screenshotPath.endsWith('.png'),
-                `${targetName}.${pageName}.screenshot_path is outside the approved evidence directory`,
-            );
-            const screenshot = resolveRepoPath(screenshotPath);
-            assert(fs.existsSync(screenshot) && fs.statSync(screenshot).size > 8, `${screenshotPath} is missing or empty`);
-            assert(
-                fs.readFileSync(screenshot).subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
-                `${screenshotPath} is not a PNG`,
-            );
+            assertScreenshot(screenshotPath, pageEvidence.viewport, `${targetName}.${pageName}`);
         }
 
         for (const key of ['Tab', 'ArrowLeft', 'ArrowRight', 'Home', 'End']) {
@@ -695,12 +928,75 @@ const assertBuildPhase = () => {
     check('independent browser QA evidence', assertBrowserEvidence);
 };
 
+const expectAssertionFailure = (callback, context) => {
+    let rejected = false;
+    try {
+        callback();
+    } catch {
+        rejected = true;
+    }
+    assert(rejected, `${context} negative probe was unexpectedly accepted`);
+};
+
+const assertSelfTestPhase = () => {
+    check('direct-write alias scanner negative matrix', () => {
+        const aliases = readBackgroundAliasDenyset();
+        for (const alias of aliases) {
+            expectAssertionFailure(
+                () => assertModuleBoundaryForSource(`import runtime from '${alias}';`, 'alias-probe.ts', aliases),
+                `static import of ${alias}`,
+            );
+        }
+        for (const source of [
+            "export { runtime } from 'allowlist-service';",
+            "const runtime = require('custom-filters-service');",
+            "const runtime = import('metadata-storage');",
+        ]) {
+            expectAssertionFailure(
+                () => assertModuleBoundaryForSource(source, 'module-form-probe.ts', aliases),
+                source,
+            );
+        }
+
+        assertModuleBoundaryForSource(
+            "import type { Metadata } from 'metadata-storage';\nexport { type Metadata } from 'metadata-storage';",
+            'type-only-probe.ts',
+            aliases,
+        );
+    });
+
+    check('browser evidence schema negative matrix', () => {
+        expectAssertionFailure(
+            () => assertKeyboardStep({ key: 'Tab', expected: 'first', actual: 'second', passed: true }, 'keyboard-probe'),
+            'keyboard expected/actual mismatch',
+        );
+        expectAssertionFailure(
+            () => assertFinding({ severity: 'error', category: 'runtime', message: 'boom', blocking: false }, 'console-probe', 'console'),
+            'console error',
+        );
+        expectAssertionFailure(
+            () => assertFinding({ severity: 'warning', category: 'other', message: 'request', blocking: false }, 'network-probe', 'network'),
+            'network finding without unexpected/blocked semantics',
+        );
+    });
+
+    check('PNG decoder rejects signature-only payload', () => {
+        const nineBytePng = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]);
+        expectAssertionFailure(
+            () => decodeRgbaPngBuffer(nineBytePng, 'nine-byte-probe.png'),
+            'nine-byte PNG',
+        );
+    });
+};
+
 if (phase === 'source') {
     assertSourcePhase();
 } else if (phase === 'build') {
     assertBuildPhase();
+} else if (phase === 'self-test') {
+    assertSelfTestPhase();
 } else {
-    failures.push('[usage] expected phase "source" or "build"');
+    failures.push('[usage] expected phase "self-test", "source", or "build"');
 }
 
 if (failures.length > 0) {

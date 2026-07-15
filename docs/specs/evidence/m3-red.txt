@@ -152,3 +152,70 @@ rtk proxy git diff --check
 - tests/src/pages/product-shell/store-flows.test.ts
 
 结论：本轮 red 来自当前 AdGuard 产品壳与 ClearTube 合同的 19 项可观察差异，不再来自缺失 fixture、ambient 工具链或未运行的占位测试。correction 仍未提交，M3 生产实现仍未开始。
+
+九、b100ad0e0 clean checkpoint 的独立 reviewer 收据（历史事实）
+
+复核对象：b100ad0e00bcc05b4b2908faac8fadce020237a1
+复核时工作区：clean
+结论：CHANGES REQUIRED
+
+Reviewer 已验证的默认 gate 顺序与结果：
+- 锁定工具链为 Node v22.14.0、pnpm 10.7.1。
+- 定向 Vitest 为 4 files / 20 tests passed。
+- fixture source 因 19 项真实 AdGuard/ClearTube 产品差异 red，不是缺失 fixture 或工具链误报。
+- 默认 clean gate 在相同 19 项 source contract violation 处停止，未进入全量 lint/test/build。
+
+Reviewer 要求关闭的六类 finding：
+1. 提交冻结只覆盖两个 acceptance commit，未要求第三个最终 correction、逐提交单 parent，也未拒绝 merge commit。
+2. locale 的 AdGuard 边界没有把产品文案与 `Extension/filters/**/filters.json` 中真实内置过滤器名称分成独立结构化合同。
+3. direct-write 扫描只手写少量 alias，遗漏 rspack alias map 中多个指向 background 的运行时入口，也未完整覆盖 export-from、require 和动态 import literal。
+4. 20 项测试只覆盖 store flow 与键盘合同，没有实际 render 全局开关、当前站点状态/开关、过滤列表入口、过滤日志入口和 About app/lib 版本诊断。
+5. browser QA schema 未要求 `expected === actual`、结构化 console/network finding、console error 拒绝、network unexpected/blocked 语义、完整 PNG 解码/viewport 像素验证，也未锁定 production 与 evidence commit 的后置关系。
+6. asset provenance 未要求 `docs/brand/cleartube-assets.md`，也未用 Git 证明新 SVG 不在 M2 且 SVG/PNG blob 未复用 legacy 图像。
+
+本段只记录已完成的 reviewer 复核，不把 `b100ad0e0` 标记为 PASS，也不声称以下第三轮 dirty correction 已提交。
+
+十、第三个 acceptance-only correction 的 dirty red 收据（当前工作树）
+
+状态：HEAD 仍为 b100ad0e00bcc05b4b2908faac8fadce020237a1；第三轮 correction 未提交；M3 production 未开始。
+
+当前授权改动：
+- scripts/acceptance/m3-product-shell.sh
+- scripts/acceptance/fixtures/m3-product-shell.mjs
+- tests/src/pages/product-shell/surface-presence.test.tsx
+- docs/specs/2026-07-14-adguard-fork-rebaseline.md
+- docs/specs/evidence/m3-red.txt
+
+语法、自检与定向 lint：
+- `rtk bash -n scripts/acceptance/m3-product-shell.sh`：exit 0。
+- 锁定工具链执行 `rtk node --check scripts/acceptance/fixtures/m3-product-shell.mjs`：exit 0。
+- 锁定工具链执行 `rtk node scripts/acceptance/fixtures/m3-product-shell.mjs self-test`：exit 0，输出 `M3 self-test PASS`。
+- 锁定工具链执行 `rtk pnpm exec eslint tests/src/pages/product-shell`：exit 0。
+- shell 从 M2 历史读取真实 merge commit `189a9ccd271a4211fc773cca2212cff5377462e8` 作为只读负测样本，同一 single-parent primitive 确认拒绝该样本；没有创建临时提交或改写历史。
+
+定向 Vitest：
+- 命令：锁定工具链执行 `rtk pnpm exec vitest run tests/src/pages/product-shell`。
+- 结果：exit 0；6 files passed；28 tests passed。
+- 原有 20 项 store/keyboard 测试全部保留；新增 8 项 MV2/MV3 测试实际 render 真实 `ProtectionSwitch`、`Main`、`Nav`、`OpenFilteringLogAction` 和 `About` subtree，覆盖六类 UI presence 要求。
+
+dirty gate：
+- 命令：锁定工具链执行 `M3_ACCEPTANCE_ALLOW_DIRTY=1 rtk bash scripts/acceptance/m3-product-shell.sh`。
+- 观察到的 RTK 退出码：126（非零，符合 red 预期）。
+- 顺序：repo/branch/range、两个已提交 checkpoint、dirty correction 白名单、逐提交 single-parent、M2/legacy asset history、Node/pnpm、自检与 28 项测试均通过；随后 source fixture 报告 20 项真实产品差异并停止。
+- 相比 `b100ad0e0` 的 19 项，新增 red 为 `[asset provenance document] docs/brand/cleartube-assets.md is missing`；该文档明确属于后续 production，本 correction 不创建。
+- 输出中没有全量 ESLint、`pnpm lint:types`、全量 `pnpm test`、Chrome MV3 build 或 Edge MV2 build 的启动记录。
+
+fixture build 对已有旧产物的只读结果：
+- 观察到的 RTK 退出码：126（非零）。
+- 仍为 3 项：Chrome MV3 旧 locale name、Edge MV2 旧 locale name、缺少独立 verifier 的 `m3-browser-qa.json`。
+- 本轮没有生成新 build、browser QA JSON 或 PNG。
+
+第三轮合同修正摘要：
+- M2 后提交前缀改为恰好三个 acceptance-only commit；前两个 SHA 固定，dirty correction 只允许 `commit_count=2`，每个 M3 commit 必须恰有一个 parent，第三个提交后 acceptance executable 冻结。
+- fixture 从 rspack 配置解析完整 background alias denyset，扫描 static import、export-from、require、动态 import literal，并保留 type-only 例外；self-test 对所有解析出的 alias 和各模块语法做负测。
+- locale 仍只允许精确来源披露；内置过滤器名称从四套 `filters.json` 只读解析为独立的精确 metadata 合同。
+- browser schema 要求 keyboard expected/actual 相等、finding 固定字段与非阻塞语义、console error 拒绝、network unexpected/blocked 分类；截图复用完整 RGBA PNG 解码器并验证 viewport、有效像素与非单色，9-byte PNG self-test 必须失败。
+- browser evidence commit 不得混 acceptance/production，必须晚于至少一个 production，最终 evidence 必须晚于最后 production；fixture build 前强制检查 history。
+- future production 必须新增资产来源文档；shell 验证 SVG 在 M2 不存在，并在资产存在时将 SVG/PNG blob 与 legacy 全部 icon/logo/image blob 比较。
+
+当前结论：第三轮 acceptance 代码自身的最终语法、自检、定向 lint、28 项测试、source/build 预期 red、dirty red 执行链与 diff-check 均已复跑；最终 clean receipt 只能在第三个 acceptance-only commit 形成后重新运行并追加，当前不得伪造。
