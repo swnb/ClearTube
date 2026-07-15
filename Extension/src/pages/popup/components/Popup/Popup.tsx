@@ -25,15 +25,19 @@ import React, {
 } from 'react';
 import { observer } from 'mobx-react';
 
+import cn from 'classnames';
 import { Notifications } from 'notifications';
 
 import { Tabs } from '../Tabs';
-import { Header } from '../Header';
-import { Footer } from '../Footer';
+import {
+    ProtectionSwitch,
+    SettingsButton,
+    UpdateButton,
+} from '../Header/Buttons';
 import { MainContainer } from '../MainContainer';
-import { PromoNotification } from '../PromoNotification';
 import { Icons } from '../ui/Icons';
 import { popupStore } from '../../stores/PopupStore';
+import { isTransitionAppState } from '../../state-machines/app-state-machine';
 import {
     messenger,
     Messenger,
@@ -68,6 +72,7 @@ export const Popup = observer(() => {
         isFilteringPossible,
         telemetryStore,
         isPopupDataReceived,
+        appState,
     } = useContext(popupStore);
 
     useAppearanceTheme(appearanceTheme);
@@ -200,12 +205,27 @@ export const Popup = observer(() => {
                 {/* is not used while popupData is loading */}
                 {isPopupDataReceived ? (
                     <>
-                        <Header />
+                        <div className="popup-header">
+                            <div className="popup-header__logo">
+                                <img
+                                    src="/assets/icons/cleartube-mark.svg"
+                                    width="32"
+                                    height="32"
+                                    alt="ClearTube"
+                                />
+                            </div>
+                            <div
+                                className={cn('popup-header__buttons', {
+                                    'popup-header__buttons--non-active': isTransitionAppState(appState),
+                                })}
+                            >
+                                <UpdateButton />
+                                <ProtectionSwitch />
+                                <SettingsButton />
+                            </div>
+                        </div>
                         <MainContainer />
                         <Tabs />
-                        <Footer />
-                        {/* Promo should be rendered in top of other notifications */}
-                        <PromoNotification />
                         <Notifications />
                     </>
                 ) : null}

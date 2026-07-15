@@ -786,7 +786,7 @@ li.active .toggler:before {
   background-color: rgba(102, 181, 116, .15);
 }
 .dropdown__item--adguard {
-  background-image: url("../images/logo-shield.svg");
+  background-image: url("../icons/cleartube-mark.svg");
 }
 .dropdown__item--dropbox {
   background-image: url("../images/dropbox.svg");
@@ -1015,14 +1015,15 @@ li.active .toggler:before {
   font: 0/0 a;
   text-shadow: none;
   color: transparent;
-  background-image: url(../images/logo.svg);
+  background-image: url(../icons/cleartube-mark.svg);
   background-repeat: no-repeat;
-  background-size: cover;
+  background-position: center;
+  background-size: contain;
   text-align: right;
 }
 @media (prefers-color-scheme: dark) {
   .post-install__header-logo{
-    background-image: url(../images/logo-dark.svg);
+    background-image: url(../icons/cleartube-mark.svg);
   }
 
   .post-install__descr {

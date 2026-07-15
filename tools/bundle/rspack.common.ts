@@ -34,7 +34,6 @@ import {
     Browser,
     BUILD_ENV,
 } from '../constants';
-import { updateLocalesMSGName } from '../helpers';
 import {
     WEB_ACCESSIBLE_RESOURCES_OUTPUT,
     CONTENT_SCRIPT_END_OUTPUT,
@@ -543,12 +542,17 @@ export const genCommonConfig = (browserConfig: BrowserConfig, options: BuildOpti
                         to: 'assets',
                     },
                     {
-                        context: 'Extension',
-                        from: '_locales',
-                        to: '_locales',
-                        transform: (content) => {
-                            return updateLocalesMSGName(content, BUILD_ENV, browserConfig.browser);
-                        },
+                        // ClearTube keeps one stable user-facing identity across
+                        // build environments; the build directory already
+                        // distinguishes development artifacts.
+                        context: 'Extension/_locales/en',
+                        from: 'messages.json',
+                        to: '_locales/en/messages.json',
+                    },
+                    {
+                        context: 'Extension/_locales/zh_CN',
+                        from: 'messages.json',
+                        to: '_locales/zh_CN/messages.json',
                     },
                     {
                         context: 'Extension',

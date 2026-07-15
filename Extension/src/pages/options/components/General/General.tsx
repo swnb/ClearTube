@@ -38,12 +38,7 @@ import { SettingSetSelect } from '../Settings/SettingSetSelect';
 import { rootStore } from '../../stores/RootStore';
 import { messenger } from '../../../services/messenger';
 import { handleFileUpload } from '../../../helpers';
-import {
-    ACCEPTABLE_ADS_LEARN_MORE_URL,
-    SAFEBROWSING_LEARN_MORE_URL,
-    BUG_REPORT_URL,
-    BUG_REPORT_MV3_URL,
-} from '../../constants';
+import { ACCEPTABLE_ADS_LEARN_MORE_URL, SAFEBROWSING_LEARN_MORE_URL } from '../../constants';
 import { FILE_WRONG_EXTENSION_CAUSE } from '../../../common/constants';
 import { addMinDelayLoader } from '../../../common/components/helpers';
 import { exportData, ExportTypes } from '../../../common/utils/export';
@@ -57,8 +52,6 @@ import { AppearanceTheme, FiltersUpdateTime } from '../../../../common/constants
 import { StaticFiltersLimitsWarning } from '../Warnings';
 import { logger } from '../../../../common/logger';
 import { ExtensionUsageDataModal } from '../Miscellaneous/ExtensionUsageDataModal/ExtensionUsageDataModal';
-
-import { DesktopAppPromo } from './DesktopAppPromo';
 
 const filtersUpdatePeriodOptions = [
     {
@@ -229,10 +222,6 @@ export const General = observer(() => {
         inputChangeHandler,
     );
 
-    const handleLeaveFeedback = async () => {
-        await messenger.openExtensionStore();
-    };
-
     const allowAcceptableAdsChangeHandler: SettingHandler = async ({ data }) => {
         await addMinDelayLoader(
             uiStore.setShowLoader,
@@ -388,24 +377,7 @@ export const General = observer(() => {
                 >
                     {translator.getMessage('options_import_settings')}
                 </button>
-                <a
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    href={__IS_MV3__ ? BUG_REPORT_MV3_URL : BUG_REPORT_URL}
-                    className="links-menu__item button--link--green"
-                >
-                    {translator.getMessage('options_report_bug')}
-                </a>
-                <button
-                    role="link"
-                    type="button"
-                    className="links-menu__item button--link--green"
-                    onClick={handleLeaveFeedback}
-                >
-                    {translator.getMessage('options_leave_feedback')}
-                </button>
             </div>
-            {settingsStore.showGeneralSettingsPromo && <DesktopAppPromo />}
         </>
     );
 });

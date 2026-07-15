@@ -24,17 +24,7 @@ import { observer } from 'mobx-react';
 import { useTelemetryPageViewEvent } from '../../../common/telemetry';
 import { TelemetryScreenName } from '../../../../common/telemetry';
 import { rootStore } from '../../stores/RootStore';
-import {
-    CHANGELOG_URL,
-    ACKNOWLEDGMENTS_URL,
-    GITHUB_URL,
-    PRIVACY_URL,
-    WEBSITE_URL,
-    DISCUSS_URL,
-} from '../../constants';
 import { translator } from '../../../../common/translators/translator';
-
-import { AboutLink } from './AboutLink';
 
 import './about-page.pcss';
 
@@ -48,9 +38,6 @@ const About = observer(() => {
     if (!appVersion) {
         return null;
     }
-
-    const currentYear = new Date().getFullYear();
-    const copyRightText = `© 2009-${currentYear} Adguard Software Ltd.`;
 
     return (
         <>
@@ -81,19 +68,8 @@ const About = observer(() => {
                         )}
                     </p>
                 </div>
-                <div className="about__copyright">
-                    {copyRightText}
-                    {/* Hide following br tag so Screen Reader will read text together */}
-                    <br aria-hidden="true" />
-                    {translator.getMessage('options_copyright')}
-                </div>
-                <div className="links-menu">
-                    <AboutLink href={CHANGELOG_URL} title={translator.getMessage('options_open_changelog')} />
-                    <AboutLink href={PRIVACY_URL} title={translator.getMessage('options_privacy_policy')} />
-                    <AboutLink href={WEBSITE_URL} title={translator.getMessage('options_site')} />
-                    <AboutLink href={DISCUSS_URL} title={translator.getMessage('options_discuss')} />
-                    <AboutLink href={ACKNOWLEDGMENTS_URL} title={translator.getMessage('options_acknowledgment')} />
-                    <AboutLink href={GITHUB_URL} title={translator.getMessage('options_github')} />
+                <div className="about__provenance">
+                    {translator.getMessage('options_about_upstream_disclosure')}
                 </div>
             </div>
         </>
