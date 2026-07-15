@@ -274,3 +274,46 @@ rtk proxy git show --check --oneline --no-renames HEAD
 范围外：本 clean committed-red checkpoint 未修改或实现 M3 production，未创建 `docs/brand/cleartube-assets.md`，未生成 Chrome/Edge 新产物、browser QA JSON 或 PNG，未执行独立浏览器验收，未进行额外 production commit，也未 push、merge、创建 PR 或发布。下一步仍是独立 reviewer 对第三个 checkpoint 做最终复审；只有复审通过后才能进入 M3 production。
 
 结论：`87f149e83131af1b5127d6d51682fc8411ec969d` 是已提交、运行前 clean 且 fresh gate 可复跑的 M3 committed-red checkpoint；非零退出来自 20 项预期真实产品差异，不得解读为 PASS、M3 已实现或可发布。
+
+十二、fresh full gate 暴露的 acceptance 缺陷与最终 correction dirty red
+
+事实边界：本轮开始时 HEAD 为 docs-only receipt `e30cae671da6aec191968d73a5c9cb9c89c0c613`，工作树 clean。此前形成的 M3 production dirty worktree 已由 supervisor 完整保存为 `stash@{0}`（当时对象 `54bf096d1803a1ada687e6464090036b665acb69`，说明 `m3-production-before-acceptance-fix`）；本 correction 未 restore、apply、drop 或修改该 stash。stash 中的内容不是已提交 production，本节不声称 M3 已实现、已验收或可发布。
+
+fresh full gate 暴露两个 acceptance 自身缺陷：
+
+1. `tests/src/pages/product-shell/surface-presence.test.tsx` 在已经断言两个 switch 后仍直接索引 `switches[0]` / `switches[1]`。`tsconfig.base.json` 开启 `noUncheckedIndexedAccess`，因此 `pnpm lint:types` 报 TS2345：`HTMLElement | undefined` 不能传给 `fireEvent.click`。correction 改为 destructure 后显式存在性 guard，仍真实点击 global 与 current-site 两个 switch，调用次数断言不变。
+2. build fixture 把 popup/options HTML 链接到的整份 dev JS/CSS 文本当作可见 UI，导致必须保留但未渲染的 messenger `openComparePage` enum/class、M2 `Forward.url = about:blank` 以及公共 `icons.pcss` legacy logo URL 被误报为 active vendor promo。correction 删除整 bundle substring 禁令，但不放宽 source fixture 的 render-root vendor 检查，也不降低 28 项真实 surface 测试；build fixture继续验证 manifest、精确 locale identity、仅 en/zh_CN、完整 PNG 解码与状态 hash、popup/options 入口、linked JS/CSS 位于 build 内且存在非空，并新增 popup `ClearTube` title、options ClearTube favicon 与非空 SVG mark 检查。
+
+提交历史修正边界：固定前三个 acceptance checkpoint `7c9241c57d415bab6c8d3cf287a7969d7639da30`、`b100ad0e00bcc05b4b2908faac8fadce020237a1`、`87f149e83131af1b5127d6d51682fc8411ec969d`，以及 docs-only clean red receipt `e30cae671da6aec191968d73a5c9cb9c89c0c613`。当前 dirty 状态只在 `commit_count=4` 时允许 gate、fixture、`surface-presence.test.tsx` 与 M3 spec/evidence；M2 后第 5 个 commit 必须是包含上述三个 executable 的 acceptance-only correction。该 commit 形成后 executable 冻结，后续才允许 production，merge commit 拒绝与 production/evidence 后置关系保持不变。
+
+锁定工具链检查结果：
+
+- `rtk bash -n scripts/acceptance/m3-product-shell.sh`：exit 0。
+- 锁定 Node 执行 `rtk node --check scripts/acceptance/fixtures/m3-product-shell.mjs`：exit 0。
+- 锁定 Node 执行 fixture `self-test`：exit 0，输出 `M3 self-test PASS`。
+- 锁定 pnpm 执行 `eslint tests/src/pages/product-shell`：exit 0。
+- 锁定 pnpm 执行 `vitest run tests/src/pages/product-shell`：exit 0，6 files passed、28 tests passed。
+- 锁定 pnpm 执行 `pnpm lint:types`：exit 0；MV2 与 MV3 的 `tsc --noEmit` 均通过，TS2345 已关闭。
+- 对 supervisor 先前留下的 ignored fresh ClearTube `build/dev/chrome-mv3` 与 `build/dev/edge` 执行 fixture `build`：非零退出只剩一项 `[independent browser QA evidence]`，原因是 `docs/specs/evidence/m3-browser-qa.json` 尚不存在；Chrome/Edge build contract 均通过，不再报告 shared bundle dead token。
+
+dirty full gate 复跑：
+
+命令：
+`rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=/tmp/cleartube-m2-toolchain.Sa1lNg/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk env M3_ACCEPTANCE_ALLOW_DIRTY=1 rtk bash scripts/acceptance/m3-product-shell.sh`
+
+观察到的 RTK 退出码：126（非零，符合 acceptance correction red 预期）。
+
+关键输出：
+
+```text
+M3 toolchain: node=v22.14.0 pnpm=10.7.1
+M3 self-test PASS
+Test Files  6 passed (6)
+Tests       28 passed (28)
+M3 source FAIL: 20 contract violation(s)
+M3 FAIL: M3 源码产品契约未通过
+```
+
+结果解释：history 固定前缀、docs-only receipt、dirty acceptance-only 范围、工具链、自检与定向测试均通过；随后 source fixture 在未恢复 production 的 upstream AdGuard 工作树上稳定报告原有 20 项真实产品差异，并在 full ESLint、`pnpm lint:types`、全量 test 与 build 前停止。该 red 不再来自测试类型错误、shared bundle substring 或 history 冲突。
+
+当前 correction 未提交。提交后的默认 clean red receipt 必须由主 agent 在实际第 5 个 commit 上 fresh 复跑并另行记录；本节不得替代该后置证据。

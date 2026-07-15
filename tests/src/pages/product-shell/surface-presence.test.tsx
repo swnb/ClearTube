@@ -105,8 +105,13 @@ describe('M3 product shell surface presence', () => {
         expect(screen.getByText('example.test')).toBeTruthy();
         expect(screen.getByText('site-protection-enabled')).toBeTruthy();
 
-        fireEvent.click(switches[0]);
-        fireEvent.click(switches[1]);
+        const [applicationSwitch, siteSwitch] = switches;
+        if (!applicationSwitch || !siteSwitch) {
+            throw new Error('Expected global and current-site protection switches');
+        }
+
+        fireEvent.click(applicationSwitch);
+        fireEvent.click(siteSwitch);
 
         expect(pauseApplicationFiltering).toHaveBeenCalledOnce();
         expect(toggleAllowlisted).toHaveBeenCalledOnce();

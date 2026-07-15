@@ -4,6 +4,8 @@ set -euo pipefail
 readonly M2_BASE_SHA="440d441ecce782c6553ec6d51e780466a1c5a68b"
 readonly FIRST_ACCEPTANCE_SHA="7c9241c57d415bab6c8d3cf287a7969d7639da30"
 readonly SECOND_ACCEPTANCE_SHA="b100ad0e00bcc05b4b2908faac8fadce020237a1"
+readonly THIRD_ACCEPTANCE_SHA="87f149e83131af1b5127d6d51682fc8411ec969d"
+readonly CLEAN_RED_RECEIPT_SHA="e30cae671da6aec191968d73a5c9cb9c89c0c613"
 readonly EXPECTED_BRANCH="main"
 readonly EXPECTED_NODE_VERSION="v22.14.0"
 readonly EXPECTED_PNPM_VERSION="10.7.1"
@@ -262,13 +264,15 @@ while IFS= read -r commit; do
 done < <(rtk proxy git rev-list --reverse "${M2_BASE_SHA}..HEAD")
 
 commit_count="${#m3_commits[@]}"
-[[ "$commit_count" -ge 1 ]] || fail "M2 基线后缺少 M3 acceptance commit"
+[[ "$commit_count" -ge 4 ]] || fail "M2 基线后缺少三个 acceptance checkpoint 或 clean red receipt"
 [[ "${m3_commits[0]}" == "$FIRST_ACCEPTANCE_SHA" ]] \
     || fail "首个 M3 acceptance commit 应为 ${FIRST_ACCEPTANCE_SHA}，实际为 ${m3_commits[0]}"
-if [[ "$commit_count" -ge 2 ]]; then
-    [[ "${m3_commits[1]}" == "$SECOND_ACCEPTANCE_SHA" ]] \
-        || fail "第二个 M3 acceptance commit 应为 ${SECOND_ACCEPTANCE_SHA}，实际为 ${m3_commits[1]}"
-fi
+[[ "${m3_commits[1]}" == "$SECOND_ACCEPTANCE_SHA" ]] \
+    || fail "第二个 M3 acceptance commit 应为 ${SECOND_ACCEPTANCE_SHA}，实际为 ${m3_commits[1]}"
+[[ "${m3_commits[2]}" == "$THIRD_ACCEPTANCE_SHA" ]] \
+    || fail "第三个 M3 acceptance commit 应为 ${THIRD_ACCEPTANCE_SHA}，实际为 ${m3_commits[2]}"
+[[ "${m3_commits[3]}" == "$CLEAN_RED_RECEIPT_SHA" ]] \
+    || fail "M3 clean red receipt commit 应为 ${CLEAN_RED_RECEIPT_SHA}，实际为 ${m3_commits[3]}"
 
 acceptance_commit_count=0
 commit_index=0
@@ -324,9 +328,20 @@ for commit in "${m3_commits[@]}"; do
         [[ "$has_browser_evidence" == "0" ]] \
             || fail "M3 acceptance commit $commit 不得包含浏览器 QA evidence"
         acceptance_commit_count=$((acceptance_commit_count + 1))
+    elif [[ "$commit_index" == "3" ]]; then
+        [[ "$has_acceptance" == "0" && "$has_production" == "0" && "$has_browser_evidence" == "0" ]] \
+            || fail "M3 clean red receipt $commit 必须是 docs-only"
+    elif [[ "$commit_index" == "4" ]]; then
+        [[ "$has_acceptance" == "1" ]] \
+            || fail "M3 第五个 commit 必须是最终 acceptance-only correction"
+        [[ "$has_production" == "0" ]] \
+            || fail "M3 最终 acceptance correction $commit 不得修改 production 路径"
+        [[ "$has_browser_evidence" == "0" ]] \
+            || fail "M3 最终 acceptance correction $commit 不得包含浏览器 QA evidence"
+        acceptance_commit_count=$((acceptance_commit_count + 1))
     else
         [[ "$has_acceptance" == "0" ]] \
-            || fail "acceptance executable 已由前两个 commit 冻结；后续提交 $commit 不得修改"
+            || fail "acceptance executable 已由最终 correction 冻结；后续提交 $commit 不得修改"
     fi
 
     commit_index=$((commit_index + 1))
@@ -340,8 +355,18 @@ if [[ "$commit_count" -ge 3 ]]; then
         || fail "第三个 acceptance commit 必须提交产品合同 fixture"
     commit_contains_product_test "$third_acceptance_commit" \
         || fail "第三个 acceptance commit 必须提交或修正定向 product-shell Vitest"
-    [[ "$acceptance_commit_count" == "3" ]] \
-        || fail "M2 基线后必须恰有三个 acceptance-only commit"
+fi
+
+if [[ "$commit_count" -ge 5 ]]; then
+    final_acceptance_commit="${m3_commits[4]}"
+    commit_contains_path "$final_acceptance_commit" "scripts/acceptance/m3-product-shell.sh" \
+        || fail "最终 acceptance correction 必须修正 m3-product-shell.sh"
+    commit_contains_path "$final_acceptance_commit" "$CONTRACT_FIXTURE" \
+        || fail "最终 acceptance correction 必须修正产品合同 fixture"
+    commit_contains_path "$final_acceptance_commit" "tests/src/pages/product-shell/surface-presence.test.tsx" \
+        || fail "最终 acceptance correction 必须修正 surface presence test"
+    [[ "$acceptance_commit_count" == "4" ]] \
+        || fail "M2 基线后必须恰有四个 acceptance-only commit"
 fi
 
 validate_path_stream "M3 最终 diff" < <(
@@ -354,6 +379,9 @@ if [[ -n "$worktree_status" ]]; then
         || fail "工作树不干净；仅里程碑开发可显式设置 M3_ACCEPTANCE_ALLOW_DIRTY=1"
 
     dirty_acceptance_count=0
+    dirty_gate=0
+    dirty_fixture=0
+    dirty_surface_test=0
     while IFS= read -r status_line; do
         [[ -z "$status_line" ]] && continue
         dirty_path="${status_line:3}"
@@ -362,19 +390,26 @@ if [[ -n "$worktree_status" ]]; then
 
         if is_acceptance_executable_path "$dirty_path"; then
             dirty_acceptance_count=$((dirty_acceptance_count + 1))
-            [[ "$commit_count" == "2" ]] \
-                || fail "acceptance executable 已冻结；第三个 acceptance commit 后不得再有未提交修改：$dirty_path"
-        elif [[ "$commit_count" == "2" ]] && ! is_m3_documentation_path "$dirty_path"; then
-            fail "committed-red 修正阶段不得混入 production 路径：$dirty_path"
+            [[ "$commit_count" == "4" ]] \
+                || fail "acceptance executable 已冻结；最终 correction 后不得再有未提交修改：$dirty_path"
+            case "$dirty_path" in
+                scripts/acceptance/m3-product-shell.sh) dirty_gate=1 ;;
+                "$CONTRACT_FIXTURE") dirty_fixture=1 ;;
+                tests/src/pages/product-shell/surface-presence.test.tsx) dirty_surface_test=1 ;;
+            esac
+        elif [[ "$commit_count" == "4" ]] && ! is_m3_documentation_path "$dirty_path"; then
+            fail "最终 acceptance correction 阶段不得混入 production 路径：$dirty_path"
         fi
     done <<< "$worktree_status"
 
-    if [[ "$commit_count" == "2" ]]; then
+    if [[ "$commit_count" == "4" ]]; then
         [[ "$dirty_acceptance_count" -gt 0 ]] \
-            || fail "committed-red 修正阶段必须包含未提交 acceptance executable"
+            || fail "最终 correction 阶段必须包含未提交 acceptance executable"
+        [[ "$dirty_gate" == "1" && "$dirty_fixture" == "1" && "$dirty_surface_test" == "1" ]] \
+            || fail "最终 correction 必须同时修改 gate、fixture 与 surface presence test"
     fi
-elif [[ "$commit_count" -lt 3 ]]; then
-    fail "默认 clean checkpoint 要求前三个 acceptance commit 均已提交；当前只有 ${commit_count} 个"
+elif [[ "$commit_count" -lt 5 ]]; then
+    fail "默认 clean checkpoint 要求最终 acceptance correction 已提交；当前只有 ${commit_count} 个 M3 commit"
 fi
 
 validate_browser_evidence_history() {
