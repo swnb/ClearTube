@@ -219,3 +219,58 @@ fixture build 对已有旧产物的只读结果：
 - future production 必须新增资产来源文档；shell 验证 SVG 在 M2 不存在，并在资产存在时将 SVG/PNG blob 与 legacy 全部 icon/logo/image blob 比较。
 
 当前结论：第三轮 acceptance 代码自身的最终语法、自检、定向 lint、28 项测试、source/build 预期 red、dirty red 执行链与 diff-check 均已复跑；最终 clean receipt 只能在第三个 acceptance-only commit 形成后重新运行并追加，当前不得伪造。
+
+十一、第三个 acceptance-only checkpoint 的 clean committed-red 收据
+
+本节是第三个 checkpoint 提交后的 fresh clean 复跑，与第十节 `b100ad0e0` 上的历史 dirty red 收据明确分开。它只证明 acceptance gate 已提交且能在真实产品差异处稳定 red，不表示 M3 production 已实现、浏览器已验收或产品可发布。
+
+Checkpoint 身份与运行前状态：
+
+命令：
+rtk proxy git rev-parse HEAD
+
+退出码：0
+输出：
+87f149e83131af1b5127d6d51682fc8411ec969d
+
+命令：
+rtk proxy git status --short
+
+退出码：0
+输出：空；默认 gate 运行前工作区 clean。
+
+提交标题：
+87f149e83 test: harden M3 product shell gate
+
+锁定工具链 wrapper：
+
+rtk volta run --node 22.14.0 --no-pnpm rtk env PATH=/tmp/cleartube-m2-toolchain.Sa1lNg/node_modules/.bin:/Users/asyncrustacean/.volta/tools/image/node/22.14.0/bin:$PATH rtk bash scripts/acceptance/m3-product-shell.sh
+
+观察到的 RTK 退出码：126（非零，符合 committed-red 预期）。
+
+关键输出：
+M3 toolchain: node=v22.14.0 pnpm=10.7.1
+M3 self-test PASS
+Test Files  6 passed (6)
+Tests       28 passed (28)
+M3 source FAIL: 20 contract violation(s)
+M3 FAIL: M3 源码产品契约未通过
+
+结果解释：
+- 默认 clean gate 已接受三个 acceptance-only commit 的固定前缀、逐提交 single-parent、第三个提交后的 executable 冻结及 clean worktree。
+- fixture self-test 与 MV2/MV3 定向 Vitest 全部通过；原有 20 项测试和新增 8 项真实 UI surface render 测试均保留。
+- gate 随后因 20 项现存 AdGuard/ClearTube 产品差异 red；相对早期 19 项清单，新增项为 `[asset provenance document] docs/brand/cleartube-assets.md is missing`。
+- source red 后没有进入全量 ESLint、`pnpm lint:types`、全量 `pnpm test`、Chrome MV3 build 或 Edge MV2 build，符合先 source green 再运行昂贵检查的顺序合同。
+
+提交格式检查：
+
+命令：
+rtk proxy git show --check --oneline --no-renames HEAD
+
+退出码：0
+关键输出：
+87f149e83 test: harden M3 product shell gate
+
+范围外：本 clean committed-red checkpoint 未修改或实现 M3 production，未创建 `docs/brand/cleartube-assets.md`，未生成 Chrome/Edge 新产物、browser QA JSON 或 PNG，未执行独立浏览器验收，未进行额外 production commit，也未 push、merge、创建 PR 或发布。下一步仍是独立 reviewer 对第三个 checkpoint 做最终复审；只有复审通过后才能进入 M3 production。
+
+结论：`87f149e83131af1b5127d6d51682fc8411ec969d` 是已提交、运行前 clean 且 fresh gate 可复跑的 M3 committed-red checkpoint；非零退出来自 20 项预期真实产品差异，不得解读为 PASS、M3 已实现或可发布。
