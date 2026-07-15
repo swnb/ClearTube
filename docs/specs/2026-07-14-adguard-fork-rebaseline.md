@@ -160,7 +160,32 @@ Reviewer 复核历史发现（2026-07-14；以下均已在 M2 最终门禁前关
 
 ### M3：产品壳
 
-验收覆盖 manifest 品牌、中文/英文回退、本地图标、全局开关、当前站点停用、过滤列表状态、基础诊断、键盘操作和 popup/options 布局。负向检查：产品层不得直接绕过上游 service/policy 边界写 DNR 或内核状态。
+#### 体验方向
+
+- **Visual thesis**：安静工作型、高对比，沿用上游成熟布局和信息密度；以 ClearTube 中性品牌替换产品标识，不做营销式视觉重设计。
+- **Content plan**：popup 负责当前状态、全局与站点动作和诊断入口；options 负责过滤列表与设置；About 负责本地版本/库诊断，并明确披露“基于 AdGuard Browser Extension”。作者、官网、隐私页和 GitHub 地址尚未批准，不得编造，也不得展示指向 `about:blank` 的伪外链。
+- **Interaction thesis**：保留原生键盘、焦点、skip-link 和现有成功/失败反馈，只保留短促状态过渡；产品写操作只能经现有 messenger 进入 background service，不得直接写 DNR、storage 或过滤内核状态。
+
+统计仍为范围外：不得把网络、cosmetic 或站点 adapter 命中拼成未经定义的“今日/累计”口径。
+
+#### 产品契约矩阵
+
+| 契约 | Source fixture | Build fixture / 行为验收 |
+| --- | --- | --- |
+| 分支与范围 | `main` 包含 M2 基线 `440d441ecce782c6553ec6d51e780466a1c5a68b`；逐 commit 与最终 diff 仅含 M3 白名单 | 默认要求 tracked/untracked clean；`M3_ACCEPTANCE_ALLOW_DIRTY=1` 只供 committed-red 开发且仍执行路径白名单 |
+| 品牌与来源 | manifest、popup/options、About 的产品身份为 ClearTube；源码 GPL 版权头不改写 | 用户可见 `AdGuard` 只允许出现在精确的“基于 AdGuard Browser Extension”来源披露和真实第三方名称中 |
+| Locale | `en` 与 `zh_CN` key 集一致；英文为 base locale | 产物只打包已审定的英文与简体中文，其他 UI 语言回退英文，不得继续显示旧 AdGuard 产品文案 |
+| Manifest | author 只能省略或使用以后明确批准的主体；popup/options 入口保留 | Chrome manifest 为 MV3、Edge 为 MV2；名称、描述、locale、图标与入口可解析 |
+| 图标与 logo | 使用原创或权属已确认的 ClearTube 矢量源；legacy 资产权属未知，本里程碑不得直接复用 | 16/128 主图标及 19/38 on/off/warning/loading/update 多状态 PNG 存在、尺寸正确且不含 AdGuard 标识 |
+| Vendor promo | popup footer/CTA、options compare/desktop/rate promo 不再展示 AdGuard 产品或死链接 | popup/options 产物不得出现可见 vendor promo 或 `about:blank` 外链 |
+| 全局与站点动作 | 保留 PopupStore → messenger 的全局暂停和当前站点 allowlist 流程 | 契约测试证明成功、失败和过渡反馈；产品层不直接改状态后端 |
+| 列表状态 | 保留 SettingsStore → messenger 的过滤列表读取、版本/更新时间和启停流程 | 契约测试覆盖列表状态、启停与失败回滚；不修改过滤内核 |
+| 基础诊断 | About 保留本地 app/lib 版本；popup 保留过滤日志入口 | 不新增未经批准的网络诊断或完整 URL/页面正文输出 |
+| 边界负测 | popup/options 禁止直接 DNR 更新、storage write、background core 写入或 messenger 协议改动 | 任一禁止模式或禁止路径必须清晰 `M3 FAIL` |
+| 键盘与布局 | 原生 button/checkbox、tab 方向键、焦点和 skip-link 契约保留 | Chrome MV3 popup/options 及 Edge MV2 options 完成人工键盘与布局验收 |
+| 工具链与构建 | fixture 的 `source` phase 必须先于昂贵命令 | Node `22.14.0`、pnpm `10.7.1` 下 lint、全量 test、Chrome MV3/Edge MV2 build 后运行 `build` phase |
+
+门禁入口为 `rtk bash scripts/acceptance/m3-product-shell.sh`。当前 committed-red 前置故意不创建 `scripts/acceptance/fixtures/m3-product-shell.mjs`，因此脚本必须在 lint/test/build 前清晰失败；这证明门禁先于实现存在，不代表 M3 已实现。
 
 ### M4：YouTube
 
@@ -203,7 +228,7 @@ rtk pnpm test:integration dev
 | M0 | 已验证（reviewer/verifier 修正） | 2026-07-14 | [`m0-green.txt`](evidence/m0-green.txt)、[`m0-negative.txt`](evidence/m0-negative.txt)、[`m1-red.txt`](evidence/m1-red.txt)、[`m1-gate-dry-run.txt`](evidence/m1-gate-dry-run.txt)、[`adguard-browser-extension.md`](../provenance/adguard-browser-extension.md) | 锁定 checkpoint 全树身份；修复错误分支诊断与 RTK 路径摘要污染；禁用 upstream push；补强 M1 差异、clean-worktree 与真实构建门禁 |
 | M1 | 已验证 | 2026-07-14 | [`m1-branch-red.txt`](evidence/m1-branch-red.txt)、[`m1-green.txt`](evidence/m1-green.txt) | `main` 从锁定 tag 派生；上游源码零差异；隔离 Node `22.14.0` / pnpm `10.7.1` 下 install/lint/test/Chrome MV3/Edge MV2 build 全部通过 |
 | M2 | 已验证（independent verifier / reviewer PASS） | 2026-07-15 | [`m2-green.txt`](evidence/m2-green.txt) | Node `22.14.0` / pnpm `10.7.1` 下 18/18 M2 门禁、lint、全量测试与 diff-check 通过；此前 reviewer findings 均已关闭；已验证不等于可发布 |
-| M3 | 未开始 | - | - | - |
+| M3 | 红门禁已建立（未实现） | 2026-07-15 | [`m3-red.txt`](evidence/m3-red.txt) | strict Bash 与路径边界已通过；产品契约 fixture 故意缺失，门禁在 lint/test/build 前清晰 red |
 | M4 | 未开始 | - | - | - |
 | M5 | 未开始 | - | - | - |
 
