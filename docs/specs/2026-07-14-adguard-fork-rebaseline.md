@@ -1,6 +1,6 @@
 # 基于 AdGuard Browser Extension 重建 ClearTube Spec
 
-状态：M1 已验证；M2 已验证；M3 未开始
+状态：M1 已验证；M2 已验证；M3 已实现但未完成独立浏览器验收；M4 待 Plan Gate
 最后更新：2026-07-15
 工作目录：`/Users/asyncrustacean/projects/adblock`
 
@@ -106,7 +106,7 @@
 | M1 | 原样上游基线 | 从锁定 tag 建立 fork 主线并替换工作树；保留 spec/验收资产；安装锁定依赖；跑通 Chrome MV3 与上游 Edge target（该 tag 为 MV2）的 dev build、lint、unit tests；记录原始上游结果 | 不做品牌、隐私策略或 YouTube 自定义 | `rtk bash scripts/acceptance/m1-upstream-baseline.sh` | 是：替换现有工作树 |
 | M2 | Fork 策略与隐私边界 | 审计所有外连端点、默认设置、过滤源、更新、同步、遥测、上报与推广；按确认策略禁用或隔离；补齐来源、LICENSE、NOTICE、修改说明和隐私测试 | 不做视觉重设计；不加 YouTube 私有选择器 | `rtk bash scripts/acceptance/m2-privacy-and-license.sh` | 是：隐私/安全边界 |
 | M3 | ClearTube 产品壳 | 按已确认品牌修改 manifest、中文本地化、图标、popup/options；保留全局开关、当前站点停用、列表状态和基础诊断；统计仅在口径确认后实现 | 不修改通用过滤内核；不发布商店 | `rtk bash scripts/acceptance/m3-product-shell.sh` | 否 |
-| M4 | YouTube 回归与最小专项 | 建立固定网络/DOM fixture、正文负向样本和 Playwright 回归；先验证上游；只有确有失败时才增加隔离的 YouTube adapter；真实站点另跑 smoke | 不承诺永久绕过；不把站点私有逻辑塞进通用内核 | `rtk bash scripts/acceptance/m4-youtube-regression.sh` | 否；真实站点结果有时效性 |
+| M4 | YouTube 回归与最小专项 | 先修复会阻断已打开 YouTube 标签完整注入的通用 bootstrap 可靠性；建立固定网络/DOM fixture、正文负向样本和 Playwright 回归；先验证上游；只有确有失败时才增加隔离的 YouTube adapter；真实站点另跑 smoke | 不承诺永久绕过；不把站点私有逻辑塞进通用内核；不把线上样本替代确定性测试 | `rtk bash scripts/acceptance/m4-youtube-regression.sh` | 否；真实站点结果有时效性 |
 | M5 | 发布就绪（不发布） | 全量 lint/test/build/integration、包体、权限、隐私、许可证、升级/回滚与浏览器人工清单；生成验收报告 | 不 push、不建 PR、不上传商店 | `rtk bash scripts/acceptance/m5-release-readiness.sh` | 否；`可发布`仍需商店和法律确认 |
 
 ## 验收检查设计
@@ -201,6 +201,63 @@ M3 green 还必须由独立 verifier 生成并独占 `docs/specs/evidence/m3-bro
 
 固定 fixture 必须分别验证广告请求/节点被处理以及正文请求/节点被保留；正文视频的 `muted`、`volume`、`playbackRate`、暂停和当前播放状态不得被专项逻辑篡改。真实 YouTube 结果单独记录日期、浏览器版本、样本和截图，不替代确定性测试。
 
+#### 2026-07-15 运行时诊断事实
+
+- Chrome 扩展错误页在 `2026-07-15T14:07:27+08:00` 记录了大量
+  `[ext.ContentScriptInjector.init]` 注入超时。错误文本中的 `1s` timeout 来自
+  `ContentScriptInjector.INJECTION_LIMIT_MS`，不是 Chrome 原生错误结论。
+- `ContentScriptInjector` 对全部 eligible 标签无界并发执行注入；timeout 只通过
+  `Promise.race` 提前 reject，不会取消底层 `chrome.scripting.executeScript()`。因此当前日志只能证明
+  “一秒内没有完成”，不能证明最终一定没有注入。
+- `ContentScriptInjector.init()` 用 `Promise.allSettled()` 消化单标签失败，调用方随后仍无条件执行
+  `setInjected()` 写入全局 session 标记。真实失败的标签不会在同一 session 的后续 service worker
+  唤醒中自动重试；简单改成“任一失败都不写标记”又会让成功标签重复注入，必须用可幂等的失败标签重试合同解决。
+- Chrome 132+ 的 `tabs.Tab.frozen` 表示标签仍在内存中但不能执行任务，并会在激活时解冻。当前
+  `canInjectJs()` 只排除 `discarded`、非 `complete` 和受限 URL，没有排除或延迟处理 `frozen` 标签。
+- manifest 静态声明的 `content-script-start` 在 `document_start` 运行，`content-script-end` 与
+  `subscribe` 在 `document_end` 运行。扩展 reload 后对已完成页面的 programmatic injection 不能恢复
+  `document_start` 时序，所以完整 YouTube 验收必须包含页面 reload 或新导航。
+- 错误页中的 tab id `772339537` 与本轮从 YouTube 弹窗打开的过滤日志目标一致；已确认该 YouTube
+  标签出现在错误集合中，但它在错误发生瞬间是否 active/frozen 以及底层注入后来是否成功仍未知。
+- 当前 Chrome MV3 build manifest 默认启用 Base filter `ruleset_2`；其预置规则包含 YouTube
+  `playerResponse` 广告字段清理、广告节点隐藏、广告 endpoint 规则和正文资源例外。已有规则不等于流程已验证；
+  当前仓库没有 M4 fixture、正文负向样本或 `m4-youtube-regression.sh`。
+- fresh install 代码默认启用 Base filter `2` 与 Search/self-promo filter `10`，MV3 engine 会装载打包的
+  `localScriptRules` 并把 enabled common filter ids 传给过滤引擎；因此当前问题不是“完全没有规则”，而是
+  缺少对这条 shipped-default 链路的确定性验证。
+- 现有 `tools/browser-test` 从外部测试站拉取用例并逐条注入 user rules，其默认
+  `staticFiltersIds` 为空。它能验证引擎用例兼容性，但不能证明打包的 Base filter、默认初始化和 YouTube
+  实际页面组合可用。
+- 当前 Base filter 的 YouTube JS 规则会代理 JSON/XHR/Promise；部分规则可调整 `video.currentTime`、删除
+  `muteOnStart` 或修改播放速率配置。规则意图是绕过广告路径，但没有正文媒体状态负向测试，故“只影响广告、
+  不影响正文”目前仍是未验证合同，而不是已验证事实。
+- 本地产物记录的过滤 metadata 版本为 `2.4.66.59`，更新时间为 `2026-05-14`，且 MV3 使用本地打包规则；
+  规则时效性必须用 dated live smoke 补充，但不能替代固定 fixture。
+- YouTube 弹窗显示“当前网站拦截 0”，过滤日志暂只观察到普通图片请求。该计数由 basic network rule
+  命中更新，不覆盖 cosmetic/scriptlet 的全部效果，因此它既不能证明广告屏蔽失败，也不能证明成功。
+
+#### 当前未知项与边界
+
+- 尚未确认 Chrome 当前侧载目录是否精确为仓库的 `build/dev/chrome-mv3`；产物时间与错误时间相符，
+  但这只是推断，正式 smoke 必须记录侧载路径、commit、浏览器版本和扩展 ID。
+- 当前播放样本没有可确定复现的 preroll/midroll 广告，不能用“视频正常播放且没有看到广告”作为通过证据。
+- 尚未获得某条具体 YouTube scriptlet/cosmetic/network 规则在真实页面命中的结构化证据。
+- 线上 YouTube 与过滤列表会变化，线上 smoke 只记录时效性结果；确定性通过必须来自固定 fixture。
+
+#### M4 执行子里程碑（本轮 Plan Gate）
+
+| # | 范围 | 范围外 | 验收检查（实现前必须先提交并跑红） |
+| --- | --- | --- | --- |
+| M3-QA | 先补齐现有 M3 production 的独立 Chrome MV3 / Edge MV2 浏览器 QA evidence，并复跑冻结的 M3 gate | 不改 production；不借 QA 变更 M3 合同 | `rtk bash scripts/acceptance/m3-product-shell.sh` |
+| M4.0 | 为 `ContentScriptInjector` 建立直接单测；覆盖 frozen/discarded/loading/受限页面、活动标签优先、有界并发、timeout 后复核、失败标签幂等重试和可定位日志 | 不增加 YouTube 私有选择器；不删除 watchdog；不让成功标签在 service worker 唤醒时重复注入 | `rtk bash scripts/acceptance/m4-youtube-regression.sh bootstrap` |
+| M4.1 | 建立本地固定网络/DOM fixture 与 fresh-profile Playwright 回归，使用实际 build、默认 Base filter 和默认初始化；证明广告请求/节点被处理，`googlevideo` 正文资源与正文 DOM 保留，且 `muted`、`volume`、`playbackRate`、暂停、`currentTime` 不被错误改写 | 不使用外部 userrules 测试替代 shipped-default 链路；不使用真实 YouTube 结果替代 fixture；无上游失败证据时不新增 adapter | `rtk bash scripts/acceptance/m4-youtube-regression.sh fixture` |
+| M4.2 | 重新构建并明确侧载路径；扩展 reload 后对 YouTube 做 reload/new navigation；记录过滤日志、扩展错误、视频正文状态、样本、Chrome 版本、commit 与截图 | 不承诺永久或 100% 拦截；不发布商店 | `rtk bash scripts/acceptance/m4-youtube-regression.sh smoke` |
+
+推荐顺序为 `M3-QA -> M4.0 -> M4.1 -> M4.2`。原因是现有 M3 gate 已要求浏览器 evidence 且 production
+已经提交；跳过该收据直接进入 M4 会把“产品壳未验收”和“YouTube 链路缺陷”混在同一结果中，无法判断回归来源。
+M4.0 与 M4.1 均为普通本地代码变更，不涉及发布、远端写入或破坏性迁移；M4.2 只操作用户已授权分析的本地
+Chrome 侧载扩展和测试页面，不上传数据、不发布。
+
 ### M5：发布就绪
 
 底层门禁至少包括：
@@ -238,8 +295,8 @@ rtk pnpm test:integration dev
 | M0 | 已验证（reviewer/verifier 修正） | 2026-07-14 | [`m0-green.txt`](evidence/m0-green.txt)、[`m0-negative.txt`](evidence/m0-negative.txt)、[`m1-red.txt`](evidence/m1-red.txt)、[`m1-gate-dry-run.txt`](evidence/m1-gate-dry-run.txt)、[`adguard-browser-extension.md`](../provenance/adguard-browser-extension.md) | 锁定 checkpoint 全树身份；修复错误分支诊断与 RTK 路径摘要污染；禁用 upstream push；补强 M1 差异、clean-worktree 与真实构建门禁 |
 | M1 | 已验证 | 2026-07-14 | [`m1-branch-red.txt`](evidence/m1-branch-red.txt)、[`m1-green.txt`](evidence/m1-green.txt) | `main` 从锁定 tag 派生；上游源码零差异；隔离 Node `22.14.0` / pnpm `10.7.1` 下 install/lint/test/Chrome MV3/Edge MV2 build 全部通过 |
 | M2 | 已验证（independent verifier / reviewer PASS） | 2026-07-15 | [`m2-green.txt`](evidence/m2-green.txt) | Node `22.14.0` / pnpm `10.7.1` 下 18/18 M2 门禁、lint、全量测试与 diff-check 通过；此前 reviewer findings 均已关闭；已验证不等于可发布 |
-| M3 | 红门禁最终修正已建立（production 未提交；待独立 reviewer 复审） | 2026-07-15 | [`m3-red.txt`](evidence/m3-red.txt) | 三个 acceptance checkpoint、docs-only receipt 与第 5 个 final acceptance correction 已提交；production 工作树验证后仍由 supervisor 保存到 stash。source vendor 合同和 28 项真实 surface 测试未放宽 |
-| M4 | 未开始 | - | - | - |
+| M3 | 已实现、未验证 | 2026-07-15 | production commits `c1268baee`、`4a5d3685c`；[`m3-red.txt`](evidence/m3-red.txt) | 产品壳与空 `matches` manifest 修复已提交；独立 `m3-browser-qa.json` / PNG evidence 不存在，冻结的 M3 gate 尚不能形成 green receipt |
+| M4 | Plan Gate 待批准 | 2026-07-15 | Chrome 扩展错误页、YouTube popup/过滤日志、源码与 build manifest 只读诊断 | 已确认 bootstrap 完整性缺口与 M4 自动验收缺失；尚未修改 production，尚未创建 M4 acceptance executable |
 | M5 | 未开始 | - | - | - |
 
 ## Plan Gate 已批准项
